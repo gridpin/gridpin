@@ -8,7 +8,7 @@
 //!
 //! The town is read from the line itself (`named_town`): the engine may drop the town it did not find ("80331
 //! München" on a sheet without Bavaria) and answer a house elsewhere; such a town is `replaced` or `unresolved`,
-//! never `inferred` (ANSWERS §308, revision of 0.9.0).
+//! never `inferred`.
 
 use serde::Serialize;
 
@@ -306,7 +306,7 @@ pub fn field_verdicts(asked: Asked, h: &Hit) -> FieldVerdicts {
 }
 
 /// `field_verdicts` with the sheet at hand: a house of a district of the named city ("Spreeufer 4, 10178 Berlin" in
-/// Mitte, ANSWERS §284 p.5) is in the city, not `replaced`. Every surface of the free engine (`exists`, `--with`,
+/// Mitte) is in the city, not `replaced`. Every surface of the free engine (`exists`, `--with`,
 /// `format --out iso20022`, `explain`) reads this one.
 pub fn field_verdicts_in(idx: &Index, q: &str, asked: &Asked, h: &Hit) -> FieldVerdicts {
     let mut v = field_verdicts_of(asked, h);

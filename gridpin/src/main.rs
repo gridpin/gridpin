@@ -88,6 +88,10 @@ enum Cmd {
         /// with --places: a name already taken in its group is left out (counted) instead of refused
         #[arg(long, requires = "places")]
         first_wins: bool,
+        /// with --places: also write the builder's input (the table whose hash the sheet's passport names as
+        /// input_blake2b256) to this file, for the signed snapshot of a release's inputs (G-02)
+        #[arg(long, requires = "places", hide = true)]
+        keep_input: Option<PathBuf>,
     },
     /// Reverse geocoding: coordinates -> nearest indexed addresses (approximate; see precision/distance_m)
     // allow_negative_numbers: otherwise clap treats a western longitude like "-1.5536"
@@ -316,6 +320,10 @@ enum Cmd {
         /// is never an OpenStreetMap object (TeslaMate, Dawarich and Atlas take no answer without one); /lookup reads it
         #[arg(long)]
         ids: bool,
+        /// answer nothing instead of a weak answer or the nearest door, on every path that looks an address up: for
+        /// clients that read no confidence. Not the --strict of batch: an interpolated number stays an answer
+        #[arg(long)]
+        no_weak: bool,
     },
     /// Addresses in free text (a letter, a delivery note, an answer of a model), each confirmed by the sheet
     Extract {
@@ -1072,7 +1080,11 @@ fn match_tables(m: MatchArgs) -> anyhow::Result<()> {
         side.par_iter()
             .map(|q| {
                 let hits = panic_safe(|| query::query_cascade(&idx, None, q, 1));
-                mt::key_of(hits.first(), level, m.lenient)
+                let placed = idx.one_commune()
+                    || hits
+                        .first()
+                        .is_some_and(|h| gridpin::compare::names_place(q, h));
+                mt::key_of(hits.first(), q, placed, level, m.lenient)
             })
             .collect()
     };
@@ -1358,10 +1370,16 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             places: true,
             license,
             first_wins,
+            keep_input,
         } => {
             let _ = (model, rank, rules, mark, meta);
-            let (n, dropped) =
-                gridpin::places::build_keeping(&input, &out, license.as_deref(), first_wins)?;
+            let (n, dropped) = gridpin::places::build_keeping(
+                &input,
+                &out,
+                license.as_deref(),
+                first_wins,
+                keep_input.as_deref(),
+            )?;
             eprintln!("{n} places -> {}", out.display());
             if dropped > 0 {
                 eprintln!("{dropped} names left out: already taken in their group (--first-wins)");
@@ -2204,6 +2222,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             postcode_layer,
             probe,
             ids,
+            no_weak,
             key_file,
             require_key,
         } => {
@@ -2233,6 +2252,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 .map(gridpin::aliases::Aliases::load)
                 .transpose()?;
             engine.ids = ids;
+            engine.no_weak = no_weak;
             engine.postcodes = postcode_layer
                 .as_deref()
                 .map(gridpin::postcode_layer::PostcodeLayer::open)
@@ -2707,7 +2727,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             let hits = guarded(|| query::query_cascade(&idx, None, &q, 1))?;
             match hits.first() {
                 // a weak answer is a guess ("350 Fifth Avenue, New York" -> York, Alabama): printed as an address it
-                // would go on a label with nothing to say so (ANSWERS §298)
+                // would go on a label with nothing to say so
                 Some(h) if query::hit_is_weak(h) => anyhow::bail!(
                     "no confirmed address for {q:?} in this sheet: the best answer is a guess ({} {}, {}); \
                      `gridpin query` shows it",

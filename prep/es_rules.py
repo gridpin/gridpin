@@ -55,7 +55,7 @@ def expected_pack(common: Path, overlay: Path, marker: bytes = MARKER) -> dict[s
         required = {"enabled", "regions", "forms", "postal_digits", "postal_split"}
         optional = {"street_titles", "street_title_aliases", "postal_extension", "street_type_last", "region_names",
                     "junk_tail", "homonym_prominence", "postal_glue", "type_before_numeral", "number_slash_flat", "plot_segments", "flat_marks", "ordinal_suffixes", "title_retry", "type_lead", "postbox_words", "region_words", "region_markers", "postcode_town", "number_fraction",
-    "homonym_doubt", "postal_pattern", "quadrant_suffixes", "direction_trailing", "city_first", "unit_hyphen", "number_first_types", "glue_road_numbers", "type_first_siblings", "fuzzy_short_forms", "saint_communes", "interp_max_gap", "interp_max_km", "bare_street_types", "postal_pad_zero", "number_mark", "postal_prefix", "commaless_restore", "postal_near_digits", "postal_street_suffix", "no_number_marks", "unit_slash", "postal_street_typo", "house_spans", "commune_short_words", "silence_to_place", "postal_ignore", "silence_place_segments", "next_place_km", "near_next_door_km", "town_house_km", "postal_pair_off", "fuzzy_next_door_km", "glued_street_words", "typo_street_house", "commaless_type_comma", "fuzzy_long_forms", "placeless_retry_km", "type_run_last", "place_first_retry", "street_short_first", "number_last_retry"}
+    "homonym_doubt", "postal_pattern", "quadrant_suffixes", "direction_trailing", "city_first", "unit_hyphen", "number_first_types", "glue_road_numbers", "type_first_siblings", "fuzzy_short_forms", "saint_communes", "interp_max_gap", "interp_max_km", "bare_street_types", "postal_pad_zero", "number_mark", "postal_prefix", "commaless_restore", "postal_near_digits", "postal_street_suffix", "no_number_marks", "unit_slash", "postal_street_typo", "house_spans", "commune_short_words", "silence_to_place", "postal_ignore", "silence_place_segments", "next_place_km", "near_next_door_km", "town_house_km", "postal_pair_off", "fuzzy_next_door_km", "glued_street_words", "typo_street_house", "commaless_type_comma", "fuzzy_long_forms", "placeless_retry_km", "type_run_last", "place_first_retry", "street_short_first", "number_last_retry", "fused_type_suffixes", "postal_after_house", "place_own_name", "town_drop_retry", "postal_letter_prefix", "bracket_after_town", "number_words", "landmark_words"}
         if not isinstance(config, dict) or not required <= set(config) or set(config) - required - optional:
             raise ValueError("city_tail: expected complete tail grammar")
         # postal_pad_zero: "1" restores the leading zero of a postal code written one digit short (query.rs
@@ -80,7 +80,8 @@ def expected_pack(common: Path, overlay: Path, marker: bytes = MARKER) -> dict[s
             raise ValueError("city_tail: fuzzy_next_door_km must be 0.1-50 km, one decimal at most, when present")
         # postal_pair_off: "1" reads "2703 Te Anga Road" as a house and a word, not the Dutch postcode pair
         # "1012 NZ" (query.rs postal_pair_off, New Zealand).
-        # glued_street_words: "1" reads "Camphill Road" as "Camp Hill Road" and back (query.rs glued_word_variants).
+        # glued_street_words: "1" reads "Camphill Road" as "Camp Hill Road" and back (query.rs glued_word_variants);
+        # "fused" also joins the last word, where the type is written into the name ("Stations plein" -> "Stationsplein").
         # typo_street_house: "1" keeps the house number on a street the fuzzy reading fixed (query.rs typo_street_house).
         # commaless_type_comma: "1" puts the commas back after the street type of a comma-less query (query.rs).
         # fuzzy_long_forms: "1" retries a fuzzy lookup with short street types spelled out (query.rs fuzzy_long_rest).
@@ -107,8 +108,14 @@ def expected_pack(common: Path, overlay: Path, marker: bytes = MARKER) -> dict[s
             raise ValueError("city_tail: commaless_type_comma must be \"1\" when present")
         if "typo_street_house" in config and config["typo_street_house"] != "1":
             raise ValueError("city_tail: typo_street_house must be \"1\" when present")
-        if "glued_street_words" in config and config["glued_street_words"] != "1":
-            raise ValueError("city_tail: glued_street_words must be \"1\" when present")
+        if "glued_street_words" in config and config["glued_street_words"] not in ("1", "fused"):
+            raise ValueError("city_tail: glued_street_words must be \"1\" or \"fused\" when present")
+        if "postal_after_house" in config and config["postal_after_house"] != "1":
+            raise ValueError("city_tail: postal_after_house must be \"1\" when present")
+        if "place_own_name" in config and config["place_own_name"] != "1":
+            raise ValueError("city_tail: place_own_name must be \"1\" when present")
+        if "town_drop_retry" in config and config["town_drop_retry"] != "1":
+            raise ValueError("city_tail: town_drop_retry must be \"1\" when present")
         if "postal_pair_off" in config and config["postal_pair_off"] != "1":
             raise ValueError("city_tail: postal_pair_off must be \"1\" when present")
         # town_house_km: a rural address answered by its postal town alone takes the one house of that number on

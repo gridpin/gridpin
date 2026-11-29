@@ -49,6 +49,7 @@ pub mod publish;
 pub mod query;
 pub mod receipt;
 pub mod repeats;
+mod reread;
 pub mod rules;
 pub mod serve;
 pub mod sheets;

@@ -10,7 +10,7 @@
 //! while the point and the address stay as they are. It goes out negative: in OpenStreetMap a negative id means "no such object in the database", so
 //! it can never be read as, or merged with, a real object, and a link "open in OSM" shows "not found" rather than
 //! someone else's house. `decode` turns it back into the kind and the point; `/lookup` answers the nearest address
-//! there only when that answer's own number is the one asked (ANSWERS §324, fork 1, variant B).
+//! there only when that answer's own number is the one asked.
 
 use crate::query::Hit;
 

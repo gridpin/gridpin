@@ -5,10 +5,16 @@
 // Addresses travel only in the body of a POST, never in a URL. msg.gridpin says how many answers are weak.
 "use strict";
 
+/** A coordinate: a number or a string that spells one. null, "" and true are not numbers, though isFinite() says so. */
+function coordinate(v) {
+  if (typeof v === "string") return v.trim() !== "" && isFinite(v);
+  return typeof v === "number" && isFinite(v);
+}
+
 function questions(payload) {
   if (typeof payload === "string") return { kind: "one", queries: [payload] };
   if (Array.isArray(payload)) return { kind: "many", queries: payload.map((q) => (q == null ? "" : String(q))) };
-  if (payload && typeof payload === "object" && isFinite(payload.lat) && isFinite(payload.lon)) {
+  if (payload && typeof payload === "object" && coordinate(payload.lat) && coordinate(payload.lon)) {
     return { kind: "point", lat: Number(payload.lat), lon: Number(payload.lon) };
   }
   return null;

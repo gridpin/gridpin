@@ -35,7 +35,7 @@ SIRENE = ("https://static.data.gouv.fr/resources/base-sirene-des-entreprises-et-
 # ("13204_5859_00045", "06083_0860_00087_bis"), and BAN's street part can be longer than SIRENE's four characters
 # ("84007_cvsrg4_…" against "84007cvsr_B"). The join key is commune, the first four characters of the street, the
 # number and the repetition; a key that two BAN houses share is ambiguous and not counted.
-# Plain strings, not f-strings (PRINCIPLES 2.7): the parameters are bound by DuckDB.
+# Plain strings, not f-strings: the parameters are bound by DuckDB.
 JOINED = """
 WITH s AS (
     SELECT identifiantAdresseEtablissement AS sid,

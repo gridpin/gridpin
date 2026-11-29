@@ -10,9 +10,9 @@ explicitly supervised runs may additionally isolate and cap their spill with
 GRIDPIN_DUCKDB_TEMP_DIR and GRIDPIN_DUCKDB_MAX_TEMP_BYTES.
 
 Without an explicit cap the spill is capped at the free space of the temp
-directory's disk minus 8 GiB, read when the connection opens (ANSWERS §361 item 2):
+directory's disk minus 8 GiB, read when the connection opens:
 a query that would spill past it fails instead of taking the disk below the
-5 GiB stop line (PRINCIPLES 4.5; 22.10.2026 a join wrote 20 GB of spill).  With
+5 GiB stop line.  With
 8 GiB free or less the connection is refused before it opens.
 """
 import os

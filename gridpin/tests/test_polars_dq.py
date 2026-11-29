@@ -1,6 +1,6 @@
 """gridpin.polars and the pandera check of gridpin.dq against the Monaco smoke sheet.
 
-CI installs polars and pandera in the `interfaces` job (ANSWERS §304 p. 3); without them these tests skip, and the
+CI installs polars and pandera in the `interfaces` job; without them these tests skip, and the
 job that runs them is named in the skip reason. Reverse mutations that turn each test red: the namespace not
 registered; one answer column lost or renamed; the row order of the batch not kept; a row without an answer not
 marked "U"; the pandera check always passing (`>= 0.0`) or comparing the share the wrong way round.

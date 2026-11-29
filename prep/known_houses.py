@@ -9,6 +9,7 @@ first (city_tail `known_houses`, rules class 28; query.rs), and a line without a
 notable places (a church, a museum, an office, a school: NOTABLE), then the most places (query.rs known_elsewhere).
 
     python3 prep/known_houses.py PL data/build_pl.csv.gz eval/reference/pl/known_houses.tsv.gz
+    python3 prep/known_houses.py BE data/build_be.csv.gz eval/reference/be/known_houses.tsv.gz
         [--places data/pl_places.parquet]   # the cache; fetched from S3 when missing
 
 Output: gzip TSV `<street>|<commune>\\t<number>:<places>:<notable>:<near> …` (the places an address stands at, counted,
@@ -16,7 +17,8 @@ those of a NOTABLE kind, and the NOTABLE places within the radius whatever their
 normalizes a display name
 (prep/normalize.NORM), numbers as the sheet writes them (numero + rep). Release and licences: the places theme of the
 pinned Overture release, CDLA-Permissive-2.0 / Apache-2.0 / CC0-1.0 per source (counted from `sources[].dataset` of the
-data itself, 14.11.2026).
+data itself, 14.11.2026). Belgium (28.11.2026): the cityless Wikidata lines of the clean set ask for the house of a
+church, a castle, a fort; the same signal, no new code.
 """
 import argparse
 import gzip
@@ -28,8 +30,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from duck import connect_tuned  # noqa: E402
 from normalize import NORM  # noqa: E402
 
-RELEASE = {"PL": "2026-10-21.0"}  # ANSWERS §318
-BBOX = {"PL": (14.0, 24.2, 49.0, 54.9)}
+RELEASE = {"PL": "2026-10-21.0", "BE": "2026-11-18.0"}
+BBOX = {"PL": (14.0, 24.2, 49.0, 54.9), "BE": (2.5, 6.45, 49.45, 51.55)}
 RADIUS_M = 50.0
 # Kinds of place (Overture `basic_category`) that make a house known beyond its street: worship, memory, the state,
 # learning, care, culture, transport. Chosen by meaning, not fitted to a set; a private school, a kindergarten, a shop, a

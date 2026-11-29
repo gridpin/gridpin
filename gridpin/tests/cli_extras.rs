@@ -375,7 +375,7 @@ fn format_prints_the_answer_in_the_postal_layout_of_the_sheet() {
 
 #[test]
 fn without_a_code_the_postal_layout_is_the_one_of_the_sheets_country() {
-    // ANSWERS §278: `--with postal` and `gridpin format` follow the sheet's country when no layout is named
+    // `--with postal` and `gridpin format` follow the sheet's country when no layout is named
     let (_dir, bin) = sheet("format-sheet", &rows(20.0));
     let format = |extra: &[&str]| {
         let mut args = vec!["format", bin.to_str().unwrap(), "grand rue 3 ville"];

@@ -85,7 +85,7 @@ def test_extract_addresses_through_mcp_finds_the_address_in_a_text(app):
 def test_anticipated_error_reaches_the_model_verbatim(app):
     async def go():
         async with Client(app) as client:
-            # a country we do not plan (PRINCIPLES 2.8): Poland was the example until it shipped in 0.10.0
+            # a country we do not plan: Poland was the example until it shipped in 0.10.0
             return await client.call_tool("geocode", {"query": "x", "country": "Paraguay"})
     result = run(go())
     assert result.is_error

@@ -149,9 +149,9 @@ jobs:
       - name: QGIS plugin tests (integrations/qgis, QGIS LTR and current release in Docker)
         run: make test-qgis
 
-  # The loadable SQLite extension on the four platforms the release ships (ANSWERS §304 p. 2): the same build.sh and
-  # pinned header as the release job `sqlite`, so a pull request proves the release build first (PRINCIPLES 5.4-bis,
-  # sixth source). Linux and macOS also run the extension's tests on the Monaco smoke sheet.
+  # The loadable SQLite extension on the four platforms the release ships: the same build.sh and
+  # pinned header as the release job `sqlite`, so a pull request proves the release build first.
+  # Linux and macOS also run the extension's tests on the Monaco smoke sheet.
   sqlite:
     strategy:
       fail-fast: false
@@ -185,7 +185,7 @@ jobs:
           make mc
           python3 -m pytest integrations/sqlite/tests -q
 
-  # .deb and .rpm of the CLI (ANSWERS §304 p. 3), built and installed exactly as the release job `linux-packages` does.
+  # .deb and .rpm of the CLI, built and installed exactly as the release job `linux-packages` does.
   linux-packages:
     strategy:
       fail-fast: false

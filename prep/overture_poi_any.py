@@ -35,7 +35,7 @@ def main(argv=None):
 
     con = cap_spill(duckdb.connect())
     # the extract of the free places layer (prep/overture_places_layer.py) has no operating_status: it keeps every place
-    # (ANSWERS §385, 20.11.2026); the filter applies only where the column is there, and the run says which it was
+    #; the filter applies only where the column is there, and the run says which it was
     columns = {r[0] for r in con.execute("DESCRIBE SELECT * FROM read_parquet(?)", [a.parquet]).fetchall()}
     open_only = "AND coalesce(operating_status, 'open') = 'open'" if "operating_status" in columns else ""
     rows = con.execute(

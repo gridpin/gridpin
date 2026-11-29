@@ -3,6 +3,7 @@
 // real Node-RED runtime is test/runtime.spec.cjs (make test-node-red).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -35,7 +36,8 @@ test('a payload is read as one address, many addresses, a point, or nothing', ()
   assert.deepEqual(questions(HOUSE), { kind: 'one', queries: [HOUSE] });
   assert.deepEqual(questions(['a', null, 3]), { kind: 'many', queries: ['a', '', '3'] });
   assert.deepEqual(questions({ lat: '43.7', lon: 7.4 }), { kind: 'point', lat: 43.7, lon: 7.4 });
-  for (const bad of [42, null, undefined, { lat: 1 }, { lat: 'x', lon: 2 }]) assert.equal(questions(bad), null);
+  for (const bad of [42, null, undefined, { lat: 1 }, { lat: 'x', lon: 2 }, { lat: null, lon: null }, { lat: '', lon: ' ' },
+    { lat: true, lon: false }, { lat: 1, lon: null }, { lat: 1, lon: [2] }]) assert.equal(questions(bad), null);
 });
 
 test('the msg it sends: one list for one address or a point, a list per address, weak and empty counted', () => {
@@ -71,4 +73,21 @@ test('a stopped server and an error answer are said plainly', async (t) => {
   await new Promise((r) => bad.listen(0, '127.0.0.1', r));
   t.after(() => bad.close());
   await assert.rejects(ask(`http://127.0.0.1:${bad.address().port}/`, 1, questions(HOUSE), fetch), /answered 500: boom/);
+});
+
+test('the example flow and the README belong to this package', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const flow = JSON.parse(fs.readFileSync(path.join(root, 'examples', 'geocode.json'), 'utf8'));
+  const nodes = flow.filter((n) => n.type === 'gridpin');
+  assert.deepEqual(nodes.map((n) => [n.server, n.k]), [['http://127.0.0.1:8080', 1]]);
+  for (const n of flow.filter((m) => m.type === 'inject')) {
+    const payload = n.payloadType === 'json' ? JSON.parse(n.payload) : n.payload;
+    assert.notEqual(questions(payload), null, `the node reads the payload of "${n.name}"`);
+    assert.deepEqual(n.wires, [[nodes[0].id]]);
+  }
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  assert.ok(readme.startsWith(`# ${pkg.name}\n`));
+  assert.ok(readme.includes(`npm install ${pkg.name}\n`));
+  assert.deepEqual(pkg.files, ['examples', 'nodes', 'README.md', 'LICENSE']);
 });

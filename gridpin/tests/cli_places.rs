@@ -822,3 +822,48 @@ fn a_place_already_in_the_district_or_known_exactly_in_the_named_town_keeps_its_
     let h = district_answer(&named, "district-named", "Musee du Lac Quartier Bas");
     assert!(h["lon"].as_f64().unwrap() > 8.0 && !by_district(&h), "{h}");
 }
+
+#[test]
+fn keep_input_writes_the_table_whose_hash_the_passport_names() {
+    // RP-2 (29.11.2026): a signed snapshot of a release's inputs needs the builder's own table, not the friendly one
+    let dir = Scratch::dir("places-keep");
+    let table = dir.join("world.csv");
+    std::fs::write(&table, "name,lat,lon\nDepot,43.7,7.4\nHarbour,43.73,7.42\n").unwrap();
+    let (sheet, kept) = (dir.join("world.bin"), dir.join("world_input.csv"));
+    ok(run(&[
+        "build",
+        "--places",
+        table.to_str().unwrap(),
+        sheet.to_str().unwrap(),
+        "--keep-input",
+        kept.to_str().unwrap(),
+    ]));
+    use blake2::digest::{Update, VariableOutput};
+    let mut h = blake2::Blake2bVar::new(32).unwrap();
+    h.update(&std::fs::read(&kept).unwrap());
+    let mut sum = [0u8; 32];
+    h.finalize_variable(&mut sum).unwrap();
+    let hex: String = sum.iter().map(|b| format!("{b:02x}")).collect();
+    let meta = ok(run(&["meta", sheet.to_str().unwrap(), "--json"]));
+    assert!(
+        meta.contains(&hex),
+        "the passport names another input: {meta}"
+    );
+    assert!(
+        !dir.join("world.places-input.csv").exists(),
+        "the build's own helper still goes"
+    );
+    // the kept file is never the table itself
+    let o = run(&[
+        "build",
+        "--places",
+        table.to_str().unwrap(),
+        dir.join("w2.bin").to_str().unwrap(),
+        "--keep-input",
+        table.to_str().unwrap(),
+    ]);
+    assert!(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains("destroy"));
+    assert!(std::fs::read_to_string(&table)
+        .unwrap()
+        .starts_with("name,lat,lon"));
+}

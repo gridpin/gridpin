@@ -2,4 +2,6 @@ name: gridpin
 version: "0.1.0"
 config-version: 2
 macro-paths: ["macros"]
-model-paths: ["models"]
+# No models: the package only brings macros. A model inside it would be built in every project that installs it
+# (examples/example_geocoded.sql refs a `customers` model the project may not have; dbt then fails to compile).
+model-paths: []

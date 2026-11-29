@@ -7,7 +7,7 @@ Same mechanism and format as the United States and Australian packs (prep/us_rul
 data, the engine gets no per-country branch. The street-type list was chosen by counting the last words of the 2.43 M
 New Zealand street names of Overture 2026-10-21.0 (types seen at least 50 times): the source writes every type in full,
 people abbreviate it. A postal code has four digits and is not in the source (LINZ NZ Addresses), so the sheet keeps
-none; the closing four digits of a query are still read as the code, not as a second house number (ANSWERS §364).
+none; the closing four digits of a query are still read as the code, not as a second house number.
 The first sheet reads no region name in the query: `regions` holds the ISO codes only, the form is `comma`, and there
 are no `region_names`, so a city named in the tail is never dropped as a region word (plan §5, nz_plan_20261117).
 Freshness: `python3 prep/nz_rules.py --check`.

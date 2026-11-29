@@ -73,7 +73,7 @@ def places_manifest(cc: str, release: str = RELEASE) -> dict:
 
 # Serbian Cyrillic -> Gaj's Latin, the 1:1 pair of norm::translit_cyr_lat. Overture writes the places of Serbia in
 # Latin and their localities in Cyrillic (Nis, Beograd written in Cyrillic), while people write either script for either part; the
-# layer keyed in one script missed both (ANSWERS §337, 15.11.2026: name + city 88 -> 214 of 1 000). The engine reads
+# layer keyed in one script missed both. The engine reads
 # a Cyrillic query in Latin too, so one script in the layer serves both.
 _GAJ = dict(zip("абвгдђежзијклмнопрстћуфхцчш", "abvgdđežzijklmnoprstćufhcčš")) | {"љ": "lj", "њ": "nj", "џ": "dž",
         # the Russian letters outside the Serbian set, as the engine maps them (Russian shop names in every layer)
@@ -162,7 +162,7 @@ def normalize(con, raw, cc: str) -> None:
         )
         -- a place of an arrondissement is also a place of its city: people write «Musée du Louvre, Paris», and a
         -- commune «Paris» of the places without a postcode answered that query from one of them, 4 km off, while the
-        -- museum itself sat in «Paris 1er Arrondissement» (15.11.2026, ANSWERS §337). The copy under the city name
+        -- museum itself sat in «Paris 1er Arrondissement». The copy under the city name
         -- joins the grouping below, so the city keeps the place Overture is surest of.
         SELECT * FROM arr
         UNION ALL
@@ -175,7 +175,7 @@ def normalize(con, raw, cc: str) -> None:
             SELECT nom_voie, {norm_name} AS nom_voie_norm,
                    gaj(nom_commune) AS nom_commune, {NORM.format(col="gaj(nom_commune)")} AS nom_commune_norm,
                    -- a postcode that starts with a letter (CA "V9Z 1K2") has no numeric key: its first digits
-                   -- would be a false postcode (PRINCIPLES 2.8-twelve, fourth source)
+                   -- would be a false postcode
                    CASE WHEN regexp_matches(trim(code_postal_raw), '^[0-9]')
                         THEN regexp_extract(code_postal_raw, '[0-9]+') ELSE '' END AS code_postal,
                    code_postal_raw AS code_postal_display,
@@ -206,7 +206,7 @@ def normalize(con, raw, cc: str) -> None:
         -- one place per name and commune: same-named places of one town (a station, a gym and a car park all
         -- «Union Station», Chicago) were one street to the builder, and the answer was the middle of them, where
         -- none of them is; the place Overture is surest of stays, at a tie the southernmost, then westernmost
-        -- (14.11.2026, ANSWERS §336, kind 7 of the check). A grouping, not a window: a window over every place of
+        --. A grouping, not a window: a window over every place of
         -- the US ran out of memory.
         pick AS (
             SELECT nom_voie_norm, code_insee,

@@ -278,7 +278,7 @@ pub fn fhir(idx: &Index, r: &Reading, h: Option<&Hit>) -> serde_json::Value {
     }
     // the point only for a house the reading confirmed: a post office box structured from the written town has no
     // answer of its own. A weak answer is never a point: `iso20022::build` reads a weak hit as no answer, so a house
-    // it structures always comes from a hit that is not weak (PRINCIPLES 2.16 third source)
+    // it structures always comes from a hit that is not weak
     let confirmed_house = p.street_name.is_some() && p.number.is_some();
     if let (Some(h), true) = (h, confirmed_house) {
         a.insert(

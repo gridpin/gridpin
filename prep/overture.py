@@ -40,6 +40,7 @@ from de_sources import (
 from ca_provinces import GEONAMES_ADMIN1_TO_PROVINCE
 from mx_states import GEONAMES_ADMIN1_TO_STATE, OVERTURE_STATE_TO_CODE
 from us_umbrella import attach_umbrella
+import be_best
 
 # Per-country upstream provider + license for Overture ADDRESSES. Verified against the
 # official Overture attribution page (docs.overturemaps.org/attribution/, 2026-07) — NOT a
@@ -60,48 +61,55 @@ ADDRESS_LICENSE = {
     # Overture attribution page: "IBGE ... Available under CC0. Distributed by AddressForAll"
     # (accessed 2026-09-28). IBGE itself calls the CNEFE files public without a licence text;
     # AddressForAll records the pack as an implied licence of the CC0 family. Receipts:
-    # chat/br_source_audit_20260928_2332/; owner decision ANSWERS §41 (public track).
+    # chat/br_source_audit_20260928_2332/.
     "br": {"provider": "IBGE (Instituto Brasileiro de Geografia e Estatistica), CNEFE 2022",
            "license": "CC0 1.0"},
-    # US (owner decision ANSWERS §140, licence check 2026-10-19): only the datasets with an explicit
+    # US: only the datasets with an explicit
     # right to redistribute (US_GREEN_DATASETS below), read per dataset from the primary sources —
-    # the Overture attribution page disagrees with the release data (PRINCIPLES 1.3-ter).
+    # the Overture attribution page disagrees with the release data.
     "us": {"provider": "National Address Database (USDOT) and 19 state and county open datasets "
                        "via OpenAddresses",
            "license": "mixed permissive: U.S. Government work (17 U.S.C. §105), NYC Open Data "
                       "(Admin Code §23-502), CC0 1.0, PDDL 1.0, CC BY 4.0, open data terms of "
                       "Los Angeles County, Oakland County, MassGIS, MnGeo, Oregon GEOHub"},
-    # CA (owner decisions ANSWERS §162-§163, licence check 2026-10-28): all three Canadian datasets,
+    # CA: all three Canadian datasets,
     # terms read at each primary source (code/eval/work/kanada_licenzii_20261028/report.md).
     "ca": {"provider": "Statistics Canada National Address Register, Adresses Quebec (MRNF) and "
                        "Government of Yukon civic address points via OpenAddresses",
            "license": "mixed permissive: Statistics Canada Open Licence, CC BY 4.0 (Quebec), "
                       "Open Government Licence - Yukon"},
-    # MX (owner decisions ANSWERS §185-§186, licence check 2026-10-31): one dataset, INEGI address points
+    # MX: one dataset, INEGI address points
     # merged by AddressForAll; postcodes of 56 % of the points were set by AddressForAll from Correos de
     # Mexico postcode polygons (code/eval/work/meksika_licenzii_20261031/report.md).
     "mx": {"provider": "INEGI (Instituto Nacional de Estadistica y Geografia), Vectorial de localidades "
                        "amanzanadas y numeros exteriores, via AddressForAll and OpenAddresses; postcodes "
                        "Correos de Mexico (datos.gob.mx)",
            "license": "mixed permissive: Terminos de Libre Uso de la Informacion del INEGI, Libre Uso MX"},
-    # AU (owner decisions ANSWERS §225): one dataset, G-NAF; the EULA of 26.02.2016 is CC BY 4.0 plus a restriction on
+    # AU: one dataset, G-NAF; the EULA of 26.02.2016 is CC BY 4.0 plus a restriction on
     # compiling addresses for sending mail (2(a)2), read at data.gov.au on 2026-11-04.
     "au": {"provider": "Geoscape Australia, Geocoded National Address File (G-NAF), via OpenAddresses",
            "license": "Open G-NAF End User Licence Agreement (CC BY 4.0 terms plus a mail-use restriction)"},
-    # PL (owner decisions ANSWERS §317-§318): one source, the state register of addresses PRG (GUGiK) in 16 voivodeship
+    # PL: one source, the state register of addresses PRG (GUGiK) in 16 voivodeship
     # datasets. Prawo geodezyjne i kartograficzne, consolidated text Dz.U. 2026 poz. 1389: art. 40a(2)(1)(a) -- no fee,
     # art. 40c(5) -- no licence is issued, art. 40c(3) -- the source is named in published works (read 2026-11-13).
     "pl": {"provider": "Glowny Urzad Geodezji i Kartografii (GUGiK), Panstwowy Rejestr Granic (PRG) address points, "
                        "via OpenAddresses",
            "license": "no licence issued, free use (Prawo geodezyjne i kartograficzne art. 40a, 40c); source named"},
-    # NZ (owner decisions ANSWERS §364): one dataset, the LINZ register NZ Addresses (layer 123113) via OpenAddresses;
+    # NZ: one dataset, the LINZ register NZ Addresses (layer 123113) via OpenAddresses;
     # CC BY 4.0 per the layer metadata and the LINZ attribution page (read 2026-11-17). No postcode in the source.
     "nz": {"provider": "Toitu Te Whenua Land Information New Zealand (LINZ), NZ Addresses, via OpenAddresses",
            "license": "CC BY 4.0"},
+    # BE: BeST Address of FPS BOSA, three regional registers in three Overture datasets, plus the BOSA files themselves
+    # for the names Overture leaves out (prep/be_best.py). Terms read at each publisher on 2026-11-27:
+    # Flanders "Modellicentie voor gratis hergebruik" v1.0, Wallonia CC BY 4.0, Brussels CC0 1.0; BOSA: CC BY 4.0.
+    "be": {"provider": "BeST Address, FPS BOSA: Digitaal Vlaanderen (Adressenregister), Service public de Wallonie "
+                       "(ICAR), Paradigm (Brussels address register), via OpenAddresses and the BOSA files",
+           "license": "mixed permissive: Modellicentie voor gratis hergebruik v1.0 (Flanders), CC BY 4.0 (Wallonia, "
+                      "BOSA), CC0 1.0 (Brussels)"},
 }
 S3 = f"s3://overturemaps-us-west-2/release/{RELEASE}/theme=addresses/type=*/*.parquet"
 
-# US: the release pinned by the owner (ANSWERS §140) and the two filters of the US sheet.
+# US: the release pinned by the owner and the two filters of the US sheet.
 US_RELEASE = "2026-09-23.1"
 # sources[1].dataset values with an explicit right to redistribute (every US row has exactly one
 # source; survey 2026-10-19: 100 378 003 of 125 364 414 in-contour rows).
@@ -113,25 +121,28 @@ US_GREEN_DATASETS = (
     "us/wi/waupaca",
 )
 # The contour: 50 states and DC (address_levels[1].value); territories (VI, PR, ...) stay out.
-# CA: the release pinned by the owner (ANSWERS §163) and the three datasets of the Canadian rows
+# CA: the release pinned by the owner and the three datasets of the Canadian rows
 # (count 2026-10-28: 11 579 915 / 5 342 381 / 23 975; every row has exactly one source).
 CA_RELEASE = "2026-10-21.0"
 CA_DATASETS = ("ca/countrywide", "ca/qc/province", "ca/yt/province")
-# MX: the release pinned by the owner (ANSWERS §186) and the one Mexican dataset (30 726 687 rows, 2026-10-31).
+# MX: the release pinned by the owner and the one Mexican dataset (30 726 687 rows, 2026-10-31).
 MX_RELEASE = "2026-10-21.0"
 MX_DATASETS = ("mx/countrywide",)
-# AU: the release pinned by the owner (ANSWERS §225) and the one Australian dataset (15 739 608 rows, 2026-11-04).
+# AU: the release pinned by the owner and the one Australian dataset (15 739 608 rows, 2026-11-04).
 AU_RELEASE = "2026-10-21.0"
 AU_DATASETS = ("au/countrywide",)
-# PL: the release pinned by the owner (ANSWERS §318) and the 16 voivodeship datasets of PRG (8 628 514 rows, 2026-11-13).
+# PL: the release pinned by the owner and the 16 voivodeship datasets of PRG (8 628 514 rows, 2026-11-13).
 PL_RELEASE = "2026-10-21.0"
 PL_DATASETS = tuple(f"pl/{v}" for v in (
     "dolnoslaskie", "kujawsko-pomorskie", "lodzkie", "lubelskie", "lubuskie", "malopolskie", "mazowieckie", "opolskie",
     "podkarpackie", "podlaskie", "pomorskie", "slaskie", "swietokrzyskie", "warminsko-mazurskie", "wielkopolskie",
     "zachodniopomorskie"))
-# NZ: the release pinned by the owner (ANSWERS §364) and the one dataset, LINZ NZ Addresses (2 428 584 rows, 2026-11-17).
+# NZ: the release pinned by the owner and the one dataset, LINZ NZ Addresses (2 428 584 rows, 2026-11-17).
 NZ_RELEASE = "2026-10-21.0"
 NZ_DATASETS = ("nz/countrywide",)
+# BE: the release pinned by the owner and the three BeST datasets (7 007 981 rows, 2026-11-27).
+BE_RELEASE = "2026-11-18.0"
+BE_DATASETS = ("be/bru/bosa-region-brussels-fr", "be/vlg/bosa-region-flanders-nl", "be/wal/bosa-region-wallonia-fr")
 US_STATES = (
     "AK", "AL", "AR", "AZ", "CA", "CO", "CT", "DC", "DE", "FL", "GA", "HI", "IA", "ID", "IL", "IN",
     "KS", "KY", "LA", "MA", "MD", "ME", "MI", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NH", "NJ",
@@ -144,10 +155,10 @@ NORM = ("trim(regexp_replace(regexp_replace(replace(strip_accents(lower({col})),
 
 
 def paid_release() -> str | None:
-    """The Overture release of a paid rebuild (ANSWERS §264, §294): GRIDPIN_PAID_RELEASE=<release> builds every country
+    """The Overture release of a paid rebuild: GRIDPIN_PAID_RELEASE=<release> builds every country
     from that release instead of its pin. Free sheets are frozen, so the pins below stay as they are and the
     rebuild runs in a workspace of its own (check_paid_workspace); the manifest records the release it was built from.
-    Germany too since ANSWERS §301: the free DE sheet stays the one-shot build of prep/de_build.py on DE_RELEASE."""
+    Germany too since The free DE sheet stays the one-shot build of prep/de_build.py on DE_RELEASE."""
     value = os.environ.get("GRIDPIN_PAID_RELEASE", "").strip()
     if not value:
         return None
@@ -166,22 +177,24 @@ def check_paid_workspace(data_dir: pathlib.Path) -> None:
 
 def release_for_country(cc: str) -> str:
     """Keep the DE evidence pin independent of the older country sheets."""
-    if paid_release():  # Germany included (ANSWERS §301); its free sheet is prep/de_build.py on DE_RELEASE
+    if paid_release():  # Germany included; its free sheet is prep/de_build.py on DE_RELEASE
         return paid_release()
-    if cc.lower() in ("es", "br"):  # BR: ANSWERS §41, same pin as ES
+    if cc.lower() in ("es", "br"):  # BR: same pin as ES
         return "2026-08-19.0"
-    if cc.lower() == "us":  # ANSWERS §140
+    if cc.lower() == "us":
         return US_RELEASE
-    if cc.lower() == "ca":  # ANSWERS §163
+    if cc.lower() == "ca":
         return CA_RELEASE
-    if cc.lower() == "mx":  # ANSWERS §186
+    if cc.lower() == "mx":
         return MX_RELEASE
-    if cc.lower() == "au":  # ANSWERS §225
+    if cc.lower() == "au":
         return AU_RELEASE
-    if cc.lower() == "pl":  # ANSWERS §318
+    if cc.lower() == "pl":
         return PL_RELEASE
-    if cc.lower() == "nz":  # ANSWERS §364
+    if cc.lower() == "nz":
         return NZ_RELEASE
+    if cc.lower() == "be":
+        return BE_RELEASE
     return DE_RELEASE if cc.lower() == "de" else RELEASE
 
 
@@ -202,6 +215,8 @@ BOUNDED_STORAGE = {
     "PL": ("pl_build", 8, "4GiB"),
     # NZ streams 2.4 M rows, about a quarter of PL.
     "NZ": ("nz_build", 4, "4GiB"),
+    # BE holds 7.0 M Overture rows joined to 7.2 M BOSA records in tables (prep/be_best.py).
+    "BE": ("be_build", 8, "3GiB"),
 }
 
 
@@ -258,7 +273,7 @@ def address_manifest(cc: str, geonames: bool = False, release: str | None = None
         sources_str += "; settlement names: GeoNames (CC BY 4.0)"
         attribution += geonames_credit
     if ranges:
-        # US interpolation layer (prep/us_tiger.py, ANSWERS §147): range points sampled from the
+        # US interpolation layer (prep/us_tiger.py): range points sampled from the
         # Census Bureau's TIGER/Line address ranges; the city of a range is the USPS place of
         # its ZIP from the GeoNames postal-code table.
         sources_str += ("; address ranges: TIGER/Line ADDRFEAT, U.S. Census Bureau (public domain); "
@@ -340,6 +355,19 @@ def address_manifest(cc: str, geonames: bool = False, release: str | None = None
             f"Via Overture Maps / OpenAddresses, release {selected_release}; place reference (c) GeoNames (CC BY 4.0); "
             "known houses derived from Overture places (c) Overture Maps Foundation and per-source contributors "
             "(CDLA-Permissive-2.0, Apache-2.0, CC0-1.0)"
+        )
+    if country == "be":
+        # The three notices, read at the publishers on 2026-11-27: Flanders asks "Bron: Digitaal
+        # Vlaanderen" word for word; Wallonia its source line with the date of the data and a mention of the changes;
+        # Brussels (CC0) asks nothing, it is named anyway. The BOSA file date is the date of the data.
+        result["attribution"] = (
+            "Bron: Digitaal Vlaanderen (Adressenregister, Modellicentie voor gratis hergebruik v1.0). "
+            f"Source : Service public de Wallonie (SPW) - ICAR - Points d'adresses ({be_best.BEST_DATE}) - "
+            "https://geodata.wallonie.be/id/2998bccd-dae4-49fb-b6a5-867e6c37680f (CC BY 4.0). "
+            "Brussels address register, Paradigm (CC0 1.0). Compiled as BeST Address by FPS BOSA (opendata.bosa.be, "
+            f"CC BY 4.0), files of {be_best.BEST_DATE}. Adapted by GridPin (normalized, filtered, re-keyed, "
+            "names of other languages and postal names added). "
+            f"Via Overture Maps / OpenAddresses, release {selected_release}; postal place names (c) GeoNames (CC BY 4.0)"
         )
     if country == "nz":
         # The statement LINZ asks for adapted data, word for word from linz.govt.nz "Attributing LINZ data" (read
@@ -521,6 +549,9 @@ def create_src_sql(cc: str, s3: str) -> str:
 
 def select_src_sql(cc: str, s3: str) -> str:
     """The source projection shared by the in-memory table and the BR streamed passes."""
+    if cc == "BE":
+        # The rows come from the tables prep/be_best.py builds before this query (main): Overture joined to BOSA.
+        return be_best.select_sql()
     if cc == "DE":
         city = "coalesce(address_levels[2].value, '')"
         province = "coalesce(address_levels[1].value, '')"
@@ -554,7 +585,7 @@ def select_src_sql(cc: str, s3: str) -> str:
         )
     elif cc == "MX":
         # The city is the municipality (second level), the state the first; 624 rows carry no level at
-        # all and get the umbrella city (ANSWERS §189: the colonia is not part of the first sheet).
+        # all and get the umbrella city (the colonia is not part of the first sheet).
         city = "coalesce(address_levels[2].value, '')"
         province = MX_STATE_SQL
         evidence_columns = ""
@@ -957,6 +988,9 @@ def main(argv: list[str] | None = None) -> None:
 
     # network stage: fetch only the target country (pruned via row-group statistics)
     s3 = s3_for_release(release, cc)
+    if cc == "BE":
+        be_best.check_best()
+        be_best.prepare(con, s3, BE_DATASETS)
     try:
         if cc in STREAMED:
             # A view, not a table: both passes stream from S3 instead of holding the rows.
@@ -1059,6 +1093,9 @@ def main(argv: list[str] | None = None) -> None:
     # (CITY_UMBRELLA) fills nom_commune itself and leaves provincia the bare state code, which
     # must not become an alias either.
     prov_alias = NORM.format(col="provincia") if geonames_file and cc not in CITY_UMBRELLA else "''"
+    if cc == "BE" and be_best.layout() == "z":
+        # The names of the zone are the second names of the commune (prep/be_best.py); "pc<code>" keeps zones apart.
+        prov_alias = NORM.format(col="provincia")
     # For Italy the commune key also includes a 0.5-deg geo cell, and the ORIGINAL justification
     # for it — "the Overture province is almost always empty for IT" — is FALSE. Measured against
     # the source on 2026-07-29 (release 2026-06-17.0): every one of the 25 898 743 Italian address
@@ -1101,6 +1138,12 @@ def main(argv: list[str] | None = None) -> None:
     }
     if duplicates is not None:
         metrics["rows_duplicate"] = duplicates
+    if cc == "BE":
+        be = be_best.stats(con)
+        # rows of the sheet include the second names of a house; the address count is the houses
+        metrics.update(be)
+        metrics["rows_src"] = be["rows_overture"]
+        metrics["rows_dropped"] = be["rows_overture"] - be["rows_current"]
     if umbrella_stats is not None:
         metrics.update(umbrella_stats)  # rows_nocity_src, umbrella_filled, umbrella_cross_state
     if cc == "PL":

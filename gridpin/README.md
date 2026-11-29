@@ -13,7 +13,9 @@
 Offline forward and reverse geocoding from a memory-mapped country file.
 *Off the grid. On the grid.*
 
-No server, no database import, no per-request fees, and every geocoding query
+GridPin is an offline geocoder for Python, the command line, SQL and AI agents: it turns
+street addresses into coordinates and coordinates into street-level addresses.
+No API key, no server, no database import, no per-request fees, and every geocoding query
 stays on your machine. After you install the package and download a sheet,
 GridPin makes no network requests.
 
@@ -22,7 +24,7 @@ pip install --upgrade gridpin
 ```
 
 The wheel contains the engine, not the data: **download a country sheet
-separately**. Free static sheets for Australia, Brazil, Canada, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Poland, Serbia, Spain and the United States
+separately**. Free static sheets for Australia, Belgium, Brazil, Canada, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Poland, Serbia, Spain and the United States
 are listed at <https://gridpin.dev/docs#delivery> — no account, no key, no
 sign-up.
 
@@ -52,6 +54,29 @@ g.reverse(49.8945, 2.2949, 1)
 # POI only on weak results, exact addresses never overridden)
 g = gridpin.Geocoder("france.bin", poi="fr_poi.bin")
 ```
+
+## Common tasks
+
+- **Geocode a CSV of addresses without an API key.** `gridpin batch usa.bin addresses.csv geocoded.csv` adds the
+  `gp_*` columns to every row; in Python, `geocode_many()` spreads a list across all cores.
+  Guide: <https://gridpin.dev/geocode-csv>
+- **A self-hosted alternative to Nominatim that is easy to set up.** There is no database import: `gridpin serve usa.bin`
+  answers `/search?q=...&format=json` in the Nominatim format, and the Photon and Google Geocoding API formats, from one
+  file, so an existing client changes only its base URL.
+  Guides: <https://gridpin.dev/nominatim-alternative>, <https://gridpin.dev/geocoding-server>
+- **Geocode addresses inside DuckDB.** `INSTALL gridpin_ext FROM community;` then `gridpin_geocode(address)` in SQL
+  (DuckDB 1.5.6 or newer; older DuckDB versions install an older build).
+  Guide: <https://gridpin.dev/duckdb-geocoding>
+- **Offline reverse geocoding at street level.** `g.reverse(lat, lon, 1)` returns the nearest indexed address with
+  `distance_m`. Guide: <https://gridpin.dev/reverse-geocoding>
+- **Geocoding for AI agents with no API key.** `uvx gridpin-mcp` is an MCP server for offline geocoding.
+  Guide: <https://gridpin.dev/mcp-geocoding>
+- **A geocoder built on Overture Maps data.** Overture Maps publishes addresses from national registries; GridPin turns
+  each country's addresses into one file. Guide: <https://gridpin.dev/overture-geocoder>
+
+The engine is written in Rust (the `gridpin` crate on crates.io) and reads one memory-mapped file per country.
+
+Country guides: [Australia](https://gridpin.dev/geocoding-australia), [Belgium](https://gridpin.dev/geocoding-belgium), [Brazil](https://gridpin.dev/geocoding-brazil), [Canada](https://gridpin.dev/geocoding-canada), [France](https://gridpin.dev/geocoding-france), [Germany](https://gridpin.dev/geocoding-germany), [Italy](https://gridpin.dev/geocoding-italy), [Mexico](https://gridpin.dev/geocoding-mexico), [the Netherlands](https://gridpin.dev/geocoding-netherlands), [New Zealand](https://gridpin.dev/geocoding-new-zealand), [Poland](https://gridpin.dev/geocoding-poland), [Serbia](https://gridpin.dev/geocoding-serbia), [Spain](https://gridpin.dev/geocoding-spain) and [the United States](https://gridpin.dev/geocoding-usa).
 
 If GridPin is useful to you, [a star on GitHub](https://github.com/gridpin/gridpin) helps other people find it.
 

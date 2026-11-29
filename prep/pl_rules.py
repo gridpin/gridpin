@@ -2,7 +2,7 @@
 """Generate the Polish rule pack: common rules + Polish street types, their abbreviations and the titles in street names
 (pl_overlay.json) + the commune_regions table (where each place name lies in each voivodeship, from the GeoNames place
 reference prep/pl_geonames_reference.py) + the known_houses table (the houses an Overture place stands at,
-prep/known_houses.py, ANSWERS §330) + the unfolded_words table ("lodz" -> "łodz", prep/unfolded_words.py).
+prep/known_houses.py) + the unfolded_words table ("lodz" -> "łodz", prep/unfolded_words.py).
 
 Same mechanism and format as the United States pack (prep/us_rules.py); rules are data, the engine gets no per-country
 branch. The type stands first and the source writes it inconsistently (survey 2026-11-13, 8.6 M names of Overture
@@ -19,7 +19,7 @@ from us_rules import check_pack, expected_pack, generate_pack
 CODE = Path(__file__).resolve().parent.parent
 MARKER = b"# Generated Polish additions from pl_overlay.json.\n"
 REFERENCE = CODE / "eval/reference/pl/geonames-places.json.gz"  # GeoNames places of the PL dump (prep/pl_geonames_reference.py)
-# the houses an Overture place stands at (prep/known_houses.py; ANSWERS §330): class 28, cityless homonyms
+# the houses an Overture place stands at (prep/known_houses.py): class 28, cityless homonyms
 KNOWN = CODE / "eval/reference/pl/known_houses.tsv.gz"
 # words of the sheet keys with "ł" by the form written without it (prep/unfolded_words.py): class 29
 UNFOLDED = CODE / "eval/reference/pl/unfolded_words.tsv.gz"

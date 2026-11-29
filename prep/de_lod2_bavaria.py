@@ -3,7 +3,7 @@
 
 Source: https://geodaten.bayern.de/opengeodata/ (product lod2, CityGML 1.0, ETRS89/UTM32, 2 x 2 km tiles listed in
 09.meta4 with size and SHA-256). Licence: CC BY 4.0, attribution "Bayerische Vermessungsverwaltung –
-www.geodaten.bayern.de" (ANSWERS §337, §339).
+www.geodaten.bayern.de".
 
 Tiles are never written to disk: each one is parsed from the network stream through a wrapper that counts bytes and
 SHA-256, and its rows count only when both match the meta4 entry. Only buildings with an address are kept.
@@ -493,7 +493,7 @@ def build_input(base_csv: str, by_parquet: str | None, out_csv: str, temp_dir: s
 
 
 
-# --- the sheet passport with Bavaria (ANSWERS §339) -------------------------------------------------------------
+# --- the sheet passport with Bavaria -------------------------------------------------------------
 # LoD2 joins the German sheet as a supplement next to the catalog of the 15 Länder, as the BNetzA postcode witness
 # does in the paid sheet: prep/de_sources.py keeps that catalog exact (DE-BY is forbidden there), so the Bavarian
 # record lives under its own key and the catalog keeps its own hash.
@@ -601,7 +601,7 @@ def _decoded(value):
 
 
 def without_bavaria(manifest: dict, card: dict) -> dict:
-    """The base passport a Bavarian passport was built from (ANSWERS §355).
+    """The base passport a Bavarian passport was built from.
 
     The release gate checks the base exactly as before, so a passport passes only when it is the 15-Länder passport
     plus LoD2 as the card describes it; anything else (a changed suffix, a second record, a coverage line written by

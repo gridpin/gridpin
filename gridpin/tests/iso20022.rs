@@ -339,7 +339,7 @@ fn the_postal_layout_prints_no_weak_answer() {
 
 #[test]
 fn batch_with_postal_leaves_the_layout_of_a_weak_answer_empty() {
-    // ANSWERS §300 (the rule of §298 for the batch): a weak row keeps its answer columns and gp_weak, but no label text
+    // A weak row keeps its answer columns and gp_weak, but no label text
     let (d, bin) = sheet("postal-batch");
     let input = d.join("in.csv");
     std::fs::write(
@@ -470,7 +470,7 @@ fn with_iso20022_adds_its_columns_to_a_csv() {
     );
 }
 
-// Revision of 0.9.0 (ANSWERS §308): structured only for a house the sheet confirms in the town the line names.
+// Revision of 0.9.0: structured only for a house the sheet confirms in the town the line names.
 
 #[test]
 fn a_house_in_another_town_than_the_named_one_is_not_structured() {

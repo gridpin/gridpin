@@ -1,31 +1,63 @@
-# node-red-contrib-gridpin
+# @gridpin/node-red-gridpin
 
-Offline geocoding in Node-RED. The `gridpin` node asks a GridPin server on your own machine (`gridpin serve`): no API
-key, no cloud service, one file per country.
-
-```bash
-gridpin sheets fetch fr && gridpin serve france.bin     # listening on http://127.0.0.1:8080
-```
-
-| `msg.payload` in | `msg.payload` out |
-|---|---|
-| an address (string) | up to *Answers* hits: `lat`, `lon`, `precision`, `street`, `housenumber`, `commune`, `postcode`, `weak` |
-| an array of addresses | one array of hits per address, in order, in one request |
-| `{lat, lon}` | the nearest addresses of the point |
-
-`msg.gridpin` counts the addresses asked, the weak answers (check them before use) and the empty ones. Addresses travel
-only in the body of a POST, never in a URL. A stopped server or an error answer goes to the Catch node with a plain
-message (`GridPin server not running at http://127.0.0.1:8080`).
+Offline geocoding in Node-RED. **The node needs a GridPin server of your own** (`gridpin serve`, or its Docker image):
+addresses stay on your machines, there is no API key and no cloud service. One file covers one country; 13 countries
+are available.
 
 ## Install
 
-Not in the Node-RED library yet. From the folder of your Node-RED (`~/.node-red`):
+From the editor: *Menu → Manage palette → Install*, search for `gridpin`. Or from the folder of your Node-RED
+(`~/.node-red`):
 
 ```bash
-npm install /path/to/gridpin/code/integrations/node-red
+npm install @gridpin/node-red-gridpin
 ```
 
-## Tests
+## Start the server
 
-`test/gridpin.test.mjs` checks the logic of the node with plain `node --test`, no Node-RED needed; `make test-node-red` (from `code/`) also runs the node in a real Node-RED runtime (node-red-node-test-helper) against
-`gridpin serve` on the Monaco smoke sheet. Checked with Node-RED 4.1.17 on Node 24.
+With the [GridPin program](https://gridpin.dev/docs#cli):
+
+```bash
+gridpin serve "$(gridpin sheets fetch fr)"     # listening on http://127.0.0.1:8080
+```
+
+Or with Docker (the tag is the country: `au be br ca de es fr it mx nl nz pl rs us`; the image is linux/amd64):
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/gridpin/gridpin:fr
+```
+
+Node-RED in a container does not see the `127.0.0.1` of the host. Put both containers on one Docker network and set
+*Server* of the node to the name of the container:
+
+```yaml
+services:
+  node-red:
+    image: nodered/node-red
+    ports: ["1880:1880"]
+  gridpin:
+    image: ghcr.io/gridpin/gridpin:fr       # Server: http://gridpin:8080
+```
+
+## The node
+
+| `msg.payload` in | `msg.payload` out |
+|---|---|
+| an address (string) | up to *Answers* hits: `lat`, `lon`, `precision`, `street`, `housenumber`, `commune`, `postcode`, `confidence`, `weak` |
+| an array of addresses | one array of hits per address, in order, in one request |
+| `{lat, lon}` | the nearest addresses of the point |
+
+An empty array means no answer. `msg.gridpin` counts the addresses `asked`, the `weak` answers (check them before use)
+and the `empty` ones. Addresses travel only in the body of a POST, never in a URL. A stopped server or an error answer
+goes to the Catch node with a plain message (`GridPin server not running at http://127.0.0.1:8080`).
+
+## Example
+
+*Menu → Import → Examples → @gridpin/node-red-gridpin → geocode*: one address, a list of addresses and a point through
+the node, with a Catch node for a stopped server. The addresses are French; change them for your country file.
+
+## Checked with
+
+Node-RED 3.1.15, 4.1.18 and 5.0.10. The source and the tests are in
+[gridpin/gridpin](https://github.com/gridpin/gridpin/tree/main/integrations/node-red). GridPin maintains this node;
+its text and code were prepared with an AI assistant.

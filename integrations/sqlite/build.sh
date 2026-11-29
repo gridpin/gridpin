@@ -10,7 +10,7 @@ if [ -n "${SQLITE_INCLUDE:-}" ]; then INC="$INC -I $SQLITE_INCLUDE"; fi
 case "$(uname)" in
   MINGW*|MSYS*|CYGWIN*)
     # The libraries the Rust static library needs on Windows are the ones rustc names; asked without colour, so no
-    # escape code reaches the linker as a library name (PRINCIPLES 5.4-bis, fifth source).
+    # escape code reaches the linker as a library name.
     LIBS=$(cargo rustc --release --manifest-path "$FFI/Cargo.toml" --lib --crate-type staticlib --color never \
              -- --print native-static-libs 2>&1 | sed -n 's/.*native-static-libs: //p' | tail -1)
     test -n "$LIBS" || { echo "rustc named no native libraries" >&2; exit 1; }

@@ -35,7 +35,7 @@ pub struct With {
     pub verdict: bool,
     /// `postal[:cc]`: the answer laid out as the post of country `cc` writes an address (`postal_formats.tsv`);
     /// without `cc` the default layout. The layout is named by the caller: the engine does not branch on the
-    /// sheet's country (ANSWERS §60).
+    /// sheet's country.
     pub postal: Option<&'static str>,
     /// `crs:EPSG:<code>`: easting and northing in a national projection (`crs.rs`)
     pub crs: Option<u32>,
@@ -349,6 +349,16 @@ fn postcode_shaped(t: &str) -> bool {
     t.chars().filter(char::is_ascii_digit).count() >= 5
 }
 
+/// Is a word one that opens a flat, office or floor ("suite", "apt")? `word` is already normalized.
+pub(crate) fn is_unit_word(word: &str) -> bool {
+    UNIT_WORDS
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.split_once('\t'))
+        .chain(UNIT_WORDS_CYRILLIC)
+        .any(|(w, _)| w == word)
+}
+
 /// The flat, office or floor a query names, and its kind: `apt 4B`, `Suite 300`, `kv. 12`, `#12`, `2º B`.
 /// Read from the text only; the address path does not change.
 pub fn unit_of(q: &str) -> Option<(String, &'static str)> {
@@ -384,7 +394,7 @@ pub fn unit_of(q: &str) -> Option<(String, &'static str)> {
             .map(|(_, k)| k);
         if let (Some(kind), Some(next)) = (kind, toks.get(i + 1)) {
             // "Miami, FL 33173": a region code that spells a unit word ("FL", floor), before a postcode; "Interior,
-            // 89642-000" the same in Brazil. No flat, floor or door is numbered with a postcode (ANSWERS §308)
+            // 89642-000" the same in Brazil. No flat, floor or door is numbered with a postcode
             if unit_token(next) && !postcode_shaped(next) {
                 let kind: &'static str = match kind {
                     "floor" => "floor",
@@ -520,7 +530,7 @@ pub const SHEET_LAYOUT: &str = "sheet";
 
 /// The layout of `--with postal`: the one named, or for `sheet` the one of the sheet's country (`postal_formats.tsv`
 /// row; the default row when the country has none). A lookup in a data table, not a reading rule per country: the
-/// owner allowed this one read of the sheet's country, ANSWERS §278.
+/// owner allowed this one read of the sheet's country.
 pub fn postal_layout_of(layout: &'static str, idx: &Index) -> &'static str {
     if layout != SHEET_LAYOUT {
         return layout;
@@ -810,7 +820,7 @@ impl Extras {
         }
         if let Some(layout) = w.postal {
             // a weak answer is a guess: laid out as an address it would reach a label with nothing to say so; the row
-            // keeps the answer and gp_weak, the layout stays empty (ANSWERS §298, §300)
+            // keeps the answer and gp_weak, the layout stays empty
             let text = (!crate::query::hit_is_weak(h))
                 .then(|| postal(h, Some(postal_layout_of(layout, idx))));
             out.insert("postal".into(), text.map_or(Value::Null, Value::from));
@@ -1175,7 +1185,7 @@ fn answering_sheet<'a>(h: &Hit, idx: &'a Index) -> Option<&'a Index> {
 
 /// The post of the sheet's country writes the number before the street (`postal_formats.tsv`, the first line
 /// of the layout `--with postal` takes for the sheet): "37 Rue Sainte-Croix", not "Rue Sainte-Croix 37". The
-/// same lookup in a data table as `postal_layout_of` (ANSWERS §278), not a reading rule per country.
+/// same lookup in a data table as `postal_layout_of`, not a reading rule per country.
 pub(crate) fn number_written_first(idx: &Index) -> bool {
     let line = postal_template(Some(postal_layout_of(SHEET_LAYOUT, idx)))
         .split("\\n")
@@ -1235,7 +1245,7 @@ mod tests {
 
     #[test]
     fn a_postcode_after_a_unit_word_is_not_a_unit() {
-        // "FL" is Florida before its ZIP, "Interior" a Brazilian address part before its CEP (ANSWERS §308)
+        // "FL" is Florida before its ZIP, "Interior" a Brazilian address part before its CEP
         assert_eq!(unit_of("11481 SW 84th St, Miami, FL 33173, USA"), None);
         assert_eq!(unit_of("Rua X 5, Interior, 89642-000"), None);
         // an ordinal that opens the line names the street; after the house it is the floor

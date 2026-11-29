@@ -27,6 +27,7 @@ EXAMPLES: Dict[str, str] = {
     "br": "Avenida Paulista 1578, São Paulo",
     "pl": "Rynek Główny 1, Kraków",
     "nz": "1 Lambton Quay, Wellington",
+    "be": "Rue Neuve 1, 1000 Bruxelles",
 }
 # A point for the reverse tab: where each example address resolves.
 POINTS: Dict[str, tuple] = {
@@ -36,7 +37,7 @@ POINTS: Dict[str, tuple] = {
     "mx": (19.4290, -99.1622),
     "rs": (44.8155, 20.4594), "nl": (52.3771, 4.8980), "es": (40.4194, -3.6916), "de": (50.1107, 8.6819),
     "fr": (49.8974, 2.2901), "it": (41.9056, 12.4785), "br": (-23.5620, -46.6557),
-    "pl": (50.0614, 19.9365), "nz": (-41.2784, 174.7795),
+    "pl": (50.0614, 19.9365), "nz": (-41.2784, 174.7795), "be": (50.8506, 4.354),
 }
 COLUMNS = ["precision", "street", "housenumber", "commune", "postcode", "lat", "lon", "distance_m"]
 

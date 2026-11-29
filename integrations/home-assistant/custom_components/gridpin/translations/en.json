@@ -1,0 +1,19 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "GridPin server",
+        "description": "The address of your own GridPin server (gridpin serve). Positions are sent only to this server.",
+        "data": {
+          "server": "Server address"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Write the address with http:// or https://, for example the one gridpin serve prints.",
+      "cannot_connect": "No answer from this address. Check that gridpin serve is running and listens on the network (--host 0.0.0.0).",
+      "key_required": "The server asks for a key. This integration needs a server without one.",
+      "not_gridpin": "Something answers at this address, but it is not a GridPin server."
+    }
+  }
+}

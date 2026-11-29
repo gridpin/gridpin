@@ -1,6 +1,38 @@
 apiVersion: v2
 name: gridpin
-description: GridPin offline geocoding server, one Deployment per country sheet
+description: Offline geocoding server for Kubernetes, addresses to points and back without a network; one Deployment per country
 type: application
-version: 0.1.0
+# The chart's own version; appVersion is the GridPin release whose images it runs.
+version: 0.2.1
 appVersion: "0.10.0"
+kubeVersion: ">=1.23.0-0"
+home: https://gridpin.dev
+icon: https://gridpin.dev/apple-touch-icon.png
+sources:
+  - https://github.com/gridpin/gridpin
+keywords:
+  - geocoding
+  - geocoder
+  - reverse-geocoding
+  - address
+  - nominatim
+  - offline
+maintainers:
+  - name: gridpin
+    email: contact@gridpin.dev
+    url: https://gridpin.dev
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/links: |
+    - name: Documentation
+      url: https://gridpin.dev/docs#research-docker
+    - name: Chart source
+      url: https://github.com/gridpin/gridpin/tree/main/docker/helm/gridpin
+  artifacthub.io/changes: |
+    - kind: changed
+      description: The catalogue link to the chart's own folder is named apart from the repository link
+  artifacthub.io/images: |
+    - name: gridpin
+      image: ghcr.io/gridpin/gridpin:fr-0.10.0
+      platforms:
+        - linux/amd64

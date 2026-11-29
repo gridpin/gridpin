@@ -30,6 +30,8 @@ pub fn parse_path(path: &str) -> Option<String> {
     if !matches!(mode, "mapbox.places" | "mapbox.places-permanent") {
         return None;
     }
+    // geopy's `MapBox` (2.5.0) asks `<query>.json/`: one slash after the file name is the same path
+    let file = file.strip_suffix('/').unwrap_or(file);
     let raw = file.strip_suffix(".json")?;
     // a path segment: `+` is a plus sign, only `%XX` is decoded
     crate::serve::decode_component(&raw.replace('+', "%2B"))
@@ -326,6 +328,21 @@ mod tests {
         assert_eq!(parse_path("/geocoding/v6/mapbox.places/a.json"), None);
         assert_eq!(parse_path("/geocoding/v5/mapbox.other/a.json"), None);
         assert_eq!(parse_path("/geocoding/v5/mapbox.places/a"), None);
+    }
+
+    #[test]
+    fn a_trailing_slash_after_the_file_name_is_the_same_path() {
+        assert_eq!(
+            parse_path("/geocoding/v5/mapbox.places/27%20boulevard.json/").as_deref(),
+            Some("27 boulevard")
+        );
+        assert_eq!(
+            parse_path("/geocoding/v5/mapbox.places/7.42,43.73.json/").as_deref(),
+            Some("7.42,43.73")
+        );
+        // one slash only, and only after the file name
+        assert_eq!(parse_path("/geocoding/v5/mapbox.places/a.json//"), None);
+        assert_eq!(parse_path("/geocoding/v5/mapbox.places/a/"), None);
     }
 
     #[test]

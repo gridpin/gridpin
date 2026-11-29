@@ -44,6 +44,10 @@ integrations/qgis/gridpin_geocoder.zip
 integrations/java/build/
 integrations/node-red/node_modules/
 integrations/node-red/package-lock.json
+integrations/obsidian/node_modules/
+integrations/obsidian/main.js
+.venv-ha/
 .venv-photos/
+.venv-address-check/
 gridpin-tui/target/
 integrations/web/node_modules/

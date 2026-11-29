@@ -1,5 +1,5 @@
 # Postal address layouts, named by a country code the caller gives (`--with postal:de`, `format --layout de`):
-# data of the engine, not a branch on the sheet's country (ANSWERS §60).
+# data of the engine, not a branch on the sheet's country.
 # {number} {street} {postcode} {city} {region} {neighborhood}; "\n" separates lines. An empty field is dropped
 # with the separator next to it; an empty line is dropped. A country without a row uses the default.
 # An optional third column is the shape of the postcode when the sheet keeps it as digits only ("99-999").
@@ -18,3 +18,4 @@ br	{street}, {number}\n{city} - {region}\n{postcode}
 mx	{street} {number}, {neighborhood}\n{postcode} {city}, {region}
 pl	{street} {number}\n{postcode} {city}	99-999
 nz	{number} {street}\n{city} {postcode}
+be	{street} {number}\n{postcode} {city}

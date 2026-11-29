@@ -590,7 +590,7 @@ fn search_text(req: &Request) -> Option<String> {
 }
 
 /// Nominatim's `json_callback`: the answer wrapped as `name(…)` for a client that loads it as a script — the search box
-/// of ipyleaflet and leafmap (leaflet-search sends `json_callback` by default, ANSWERS §300). The name is a dotted
+/// of ipyleaflet and leafmap (leaflet-search sends `json_callback` by default). The name is a dotted
 /// JavaScript identifier and nothing else, so the parameter cannot inject a script; an error is answered as JSON.
 pub(crate) fn jsonp(req: &Request, r: Response) -> std::result::Result<Response, Response> {
     let Some(name) = req.param("json_callback") else {

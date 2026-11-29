@@ -1,4 +1,4 @@
-//! `gridpin serve` with one shared key (ANSWERS §359, plan G0): every request but /health carries
+//! `gridpin serve` with one shared key: every request but /health carries
 //! `Authorization: Bearer <key>`, the Google-compatible path also `key=`; a refused request never reaches the engine.
 //! The key comes from GRIDPIN_SERVE_KEY or --key-file, set on the child process only.
 use std::io::{BufRead, BufReader, Read, Write};
@@ -61,7 +61,7 @@ fn command(bin: &Path, env: &[(&str, &str)], extra: &[&str]) -> Command {
     c
 }
 
-/// A running server, killed and reaped when dropped (PRINCIPLES 4.4).
+/// A running server, killed and reaped when dropped.
 struct Server {
     child: Child,
     addr: String,

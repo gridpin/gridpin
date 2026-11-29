@@ -154,6 +154,25 @@ fn two_writings_of_one_house_pair_and_other_houses_do_not() {
 }
 
 #[test]
+fn a_row_without_a_town_pairs_with_nothing_unless_lenient_and_a_postcode_is_enough() {
+    let (d, bin) = sheet("no-place");
+    // "rue de la paix" 1-3 stands in Paris and in Marseille
+    let a = table(&d, "a.csv", &["2 Rue de la Paix", "Rue A 2, 69001"]);
+    let b = table(&d, "b.csv", &["2 rue de la paix", "2 Rue A, Lyon"]);
+    let r = rows(&bin, &a, &b, &["--unmatched"]);
+    let short: Vec<[&str; 3]> = r
+        .iter()
+        .map(|x| [x[0].as_str(), x[1].as_str(), x[5].as_str()])
+        .collect();
+    assert_eq!(
+        short,
+        [["2", "2", ""], ["1", "", "no_place"], ["", "1", "no_place"]]
+    );
+    let lenient = rows(&bin, &a, &b, &["--lenient"]);
+    assert_eq!(lenient.len(), 2, "{lenient:?}");
+}
+
+#[test]
 fn rows_without_a_pair_say_why_only_when_asked() {
     let (d, bin) = sheet("1");
     let a = table(

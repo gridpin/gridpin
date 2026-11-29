@@ -638,7 +638,9 @@ fn accept(idx: &Index, window: &str, h: &Hit) -> Option<&'static str> {
 
 /// Of overlapping candidates keep a house before a street, a street found as written before one found with
 /// a fix, a window the engine read whole before one it
-/// trimmed, then the longest.
+/// trimmed, then the longest. A kept window that does not start where an address starts gives way to a window inside
+/// it that does and that the engine read whole to the same point: the engine reads a word before an address past
+/// («to 233 S Wacker Dr»), and the longer window took that word into the text. Only the text changes, never the answer.
 fn pick(mut cands: Vec<Candidate>, by_lead: bool) -> Vec<Candidate> {
     cands.sort_by(|a, b| {
         b.house
@@ -653,13 +655,55 @@ fn pick(mut cands: Vec<Candidate>, by_lead: bool) -> Vec<Candidate> {
             .then(b.words.cmp(&a.words))
             .then(a.start.cmp(&b.start))
     });
-    let mut kept: Vec<Candidate> = Vec::new();
-    for c in cands {
-        if kept.iter().all(|k| c.end <= k.start || k.end <= c.start) {
-            kept.push(c);
+    let mut kept: Vec<usize> = Vec::new();
+    for (i, c) in cands.iter().enumerate() {
+        if kept
+            .iter()
+            .all(|&k| c.end <= cands[k].start || cands[k].end <= c.start)
+        {
+            kept.push(i);
         }
     }
-    kept
+    let narrowed: Vec<usize> = kept
+        .iter()
+        .map(|&k| narrower(&cands, k).unwrap_or(k))
+        .collect();
+    let mut keep = vec![false; cands.len()];
+    for i in narrowed {
+        keep[i] = true;
+    }
+    cands
+        .into_iter()
+        .zip(keep)
+        .filter(|(_, k)| *k)
+        .map(|(c, _)| c)
+        .collect()
+}
+
+/// The window inside kept window `k` that starts where an address starts and that the engine read whole to the same
+/// point, the longest of them; `None` when `k` itself starts so, or no such window exists.
+fn narrower(cands: &[Candidate], k: usize) -> Option<usize> {
+    let w = &cands[k];
+    if w.lead {
+        return None;
+    }
+    let point = |c: &Candidate| {
+        c.found
+            .hit
+            .as_ref()
+            .map(|h| (h.lat.to_bits(), h.lon.to_bits(), h.housenumber.clone()))
+    };
+    let at = point(w)?;
+    (0..cands.len())
+        .filter(|&i| {
+            let c = &cands[i];
+            c.lead
+                && c.clean
+                && c.start > w.start
+                && c.end <= w.end
+                && point(c).as_ref() == Some(&at)
+        })
+        .max_by_key(|&i| (cands[i].words, std::cmp::Reverse(cands[i].start)))
 }
 
 #[cfg(test)]
@@ -671,6 +715,73 @@ mod tests {
             .iter()
             .map(|t| (text[t.start..t.end].to_string(), t.kind == Kind::Phone))
             .collect()
+    }
+
+    fn cand(start: usize, end: usize, lead: bool, lat: f64, number: &str) -> Candidate {
+        let hit = crate::query::Hit {
+            lat,
+            lon: 2.0,
+            precision: "house",
+            score: 1.0,
+            confidence: 0.9,
+            street: "Rue A".into(),
+            housenumber: Some(number.into()),
+            commune: "Ville".into(),
+            postcode: String::new(),
+            flags: vec![],
+            region: None,
+            distance_m: None,
+        };
+        Candidate {
+            start,
+            end,
+            words: end - start,
+            house: true,
+            exact: true,
+            clean: true,
+            lead,
+            number: true,
+            found: Found {
+                start,
+                end,
+                text: String::new(),
+                level: "house",
+                verdict: "found",
+                reason: None,
+                hit: Some(hit),
+            },
+        }
+    }
+
+    fn spans(c: &[Candidate]) -> Vec<(usize, usize)> {
+        c.iter().map(|c| (c.start, c.end)).collect()
+    }
+
+    #[test]
+    fn a_window_that_starts_at_the_address_takes_the_text_only_when_it_gives_the_same_point() {
+        // «au 5 rue A Ville»: the longer window wins the sort, the one from «5» inside it reads the same house
+        let same = vec![cand(0, 5, false, 48.0, "5"), cand(1, 5, true, 48.0, "5")];
+        assert_eq!(spans(&pick(same, false)), [(1, 5)]);
+        // a different point inside (the number of a Spanish street cut off its name): the longer window stays
+        let other = vec![cand(0, 5, false, 48.0, "5"), cand(1, 5, true, 41.0, "5")];
+        assert_eq!(spans(&pick(other, false)), [(0, 5)]);
+        // a different house at the same point is a different answer too
+        let house = vec![cand(0, 5, false, 48.0, "5"), cand(1, 5, true, 48.0, "7")];
+        assert_eq!(spans(&pick(house, false)), [(0, 5)]);
+        // a window that already starts at the address is never cut
+        let lead = vec![cand(0, 5, true, 48.0, "5"), cand(2, 5, true, 48.0, "5")];
+        assert_eq!(spans(&pick(lead, false)), [(0, 5)]);
+        // an inner window the engine trimmed does not take the text
+        let mut trimmed = vec![cand(0, 5, false, 48.0, "5"), cand(1, 5, true, 48.0, "5")];
+        trimmed[1].clean = false;
+        assert_eq!(spans(&pick(trimmed, false)), [(0, 5)]);
+        // of two inner windows with that point, the longer one: the text keeps every word of the address
+        let two = vec![
+            cand(0, 6, false, 48.0, "5"),
+            cand(1, 6, true, 48.0, "5"),
+            cand(3, 6, true, 48.0, "5"),
+        ];
+        assert_eq!(spans(&pick(two, false)), [(1, 6)]);
     }
 
     #[test]

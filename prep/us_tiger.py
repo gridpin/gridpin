@@ -12,6 +12,11 @@ turns those ranges into *range points* in the canonical row format of the sheet 
 * every range point carries the suffix ``RANGE_MARKER`` ("~"). The engine (query.rs, find_house)
   interpolates between two marked neighbours whatever their number gap, answers "interp" when a
   query hits a marked number exactly, and never prints the marker; real houses always win;
+* in a paid rebuild (GRIDPIN_PAID_RELEASE set) a range point stands ``PAID_OFFSET_M`` metres off the
+  edge, on the side its numbers belong to: census tracts and blocks are bounded by street axes, and a
+  point on the axis lies on the border of two of them. Measured 24.11.2026 on 357 range answers of
+  800 homes of seven states: the tract is right for 347 instead of 335, none lost; the free sheet is
+  frozen and keeps its points on the axis;
 * a ZIP whose point sources already hold at least ``--min-green`` addresses is skipped, and so is
   every range point in a grid cell (``CELL_DEG``, about 500 m) that already holds
   ``--min-green-cell`` point addresses: there the point data is complete and the ranges would only
@@ -34,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import re
 import sys
@@ -47,12 +53,14 @@ RANGE_MARKER = "~"
 # Grid-style numbers reach six digits (Utah, Wisconsin); longer values are coding artefacts.
 MAX_HOUSE_NUMBER = 999_999
 NEAR_KM = 100.0
+PAID_OFFSET_M = 20.0
+METRES_PER_DEGREE = 111_194.9
 CELL_DEG = 0.005  # coverage grid: about 550 m north-south, 400-500 m east-west in the US
 CANON_COLUMNS = ("id", "numero", "rep", "nom_voie", "nom_voie_norm", "code_postal",
                  "code_postal_display", "code_insee", "nom_commune", "nom_commune_norm",
                  "provincia_norm", "street_key", "lon", "lat")
 
-# County FIPS -> state code (50 states and DC; territories are not in the contour, ANSWERS §140).
+# County FIPS -> state code (50 states and DC; territories are not in the contour).
 STATE_FIPS = {
     "01": "AL", "02": "AK", "04": "AZ", "05": "AR", "06": "CA", "08": "CO", "09": "CT", "10": "DE",
     "11": "DC", "12": "FL", "13": "GA", "15": "HI", "16": "ID", "17": "IL", "18": "IN", "19": "IA",
@@ -111,6 +119,9 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                    help="skip range points in grid cells with at least this many point addresses (default 10)")
     p.add_argument("--step-m", type=float, default=200.0,
                    help="largest distance between two range points of one side (default 200 m)")
+    p.add_argument("--offset-m", type=float,
+                   default=PAID_OFFSET_M if os.environ.get("GRIDPIN_PAID_RELEASE", "").strip() else 0.0,
+                   help="distance of a range point from the edge, to its own side (default: 20 m in a paid rebuild, else 0)")
     p.add_argument("--work", type=pathlib.Path, default=None,
                    help="directory for the per-county point files (default <out>.points/)")
     p.add_argument("--limit", type=int, default=0, help="process only the first N files (tests)")
@@ -119,7 +130,20 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def county_points_sql(zip_path: pathlib.Path, step_m: float) -> str:
+def _offset(axis: str, offset_m: float) -> str:
+    """SQL: the coordinate of `pt` moved `offset_m` metres to the side of the row, square to the edge there (the
+    direction from `before` to `after`, two points of the edge around it); an edge with no direction is not moved."""
+    if not offset_m:
+        return f"ST_{axis}(pt)"
+    dx = "((ST_X(after) - ST_X(before)) * cos(radians(ST_Y(pt))))"
+    dy = "(ST_Y(after) - ST_Y(before))"
+    sign = "(CASE side WHEN 'L' THEN 1 ELSE -1 END)"  # left of the digitising direction is (-dy, dx)
+    move = f"-{dy} / cos(radians(ST_Y(pt)))" if axis == "X" else dx
+    return (f"ST_{axis}(pt) + coalesce({sign} * ({move}) * {offset_m / METRES_PER_DEGREE!r} "
+            f"/ nullif(sqrt({dx} * {dx} + {dy} * {dy}), 0), 0)")
+
+
+def county_points_sql(zip_path: pathlib.Path, step_m: float, offset_m: float = 0.0) -> str:
     """Range points of one county file: side, numbers, ZIP, parity and the sampled geometry."""
     shp = zip_path.name[:-4] + ".shp"
     fips = zip_path.name.split("_")[2]
@@ -156,7 +180,9 @@ def county_points_sql(zip_path: pathlib.Path, step_m: float) -> str:
         pts AS (
             SELECT TLID, FULLNAME, side, zip, parity, len_m, k, n, hn_from, hn_to,
                    hn_from + (hn_to - hn_from) * k / n AS raw_hn,
-                   ST_LineInterpolatePoint(geom, k / n) AS pt
+                   ST_LineInterpolatePoint(geom, k / n) AS pt,
+                   ST_LineInterpolatePoint(geom, greatest(k / n - 0.01, 0)) AS before,
+                   ST_LineInterpolatePoint(geom, least(k / n + 0.01, 1)) AS after
             FROM ranges, generate_series(0, n) AS g(k)
         )
         SELECT '{fips}' AS county_fips, TLID AS tlid, FULLNAME AS fullname, side, zip,
@@ -166,13 +192,13 @@ def county_points_sql(zip_path: pathlib.Path, step_m: float) -> str:
                          AND CAST(round(raw_hn) AS BIGINT) % 2 <> hn_from % 2
                     THEN CAST(round(raw_hn) AS BIGINT) + CASE WHEN hn_to >= hn_from THEN 1 ELSE -1 END
                     ELSE CAST(round(raw_hn) AS BIGINT) END AS numero,
-               ST_X(pt) AS lon, ST_Y(pt) AS lat
+               {_offset("X", offset_m)} AS lon, {_offset("Y", offset_m)} AS lat
         FROM pts
         WHERE pt IS NOT NULL"""
 
 
 def extract_points(con, zip_dir: pathlib.Path, work: pathlib.Path, step_m: float,
-                   limit: int = 0) -> dict:
+                   limit: int = 0, offset_m: float = 0.0) -> dict:
     """Write one Parquet of range points per county file into `work`; skip files already done."""
     files = sorted(zip_dir.glob("tl_*_addrfeat.zip"))
     if limit:
@@ -187,7 +213,7 @@ def extract_points(con, zip_dir: pathlib.Path, work: pathlib.Path, step_m: float
             continue
         tmp = out.with_suffix(".parquet.tmp")
         try:
-            con.execute(f"COPY ({county_points_sql(zp, step_m)}) TO '{tmp}' (FORMAT parquet)")
+            con.execute(f"COPY ({county_points_sql(zp, step_m, offset_m)}) TO '{tmp}' (FORMAT parquet)")
         except Exception as exc:  # a truncated or corrupt download: named, not silently skipped
             failed.append(f"{zp.name}: {str(exc).splitlines()[0][:120]}")
             continue
@@ -312,9 +338,9 @@ def main(argv: list[str] | None = None) -> None:
     con = connect_tuned()
     con.execute("INSTALL spatial; LOAD spatial;")
     stats = {"source": "TIGER/Line ADDRFEAT (US Census Bureau, public domain)",
-             "zip_dir": str(args.zip_dir), "step_m": args.step_m, "min_green": args.min_green,
+             "zip_dir": str(args.zip_dir), "step_m": args.step_m, "offset_m": args.offset_m, "min_green": args.min_green,
              "min_green_cell": args.min_green_cell, "cell_deg": CELL_DEG}
-    stats.update(extract_points(con, args.zip_dir, work, args.step_m, args.limit))
+    stats.update(extract_points(con, args.zip_dir, work, args.step_m, args.limit, args.offset_m))
     # A county file that reads but yields no range point is a conversion defect, not data: every
     # county has address ranges. Named and fatal, after half the country went missing silently.
     empty = [f.name for f in sorted(work.glob("*.parquet"))

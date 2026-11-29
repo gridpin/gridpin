@@ -159,7 +159,7 @@ pub fn rows_keeping(
 
 /// Build `out` from the friendly table `input`; returns the number of places.
 pub fn build(input: &Path, out: &Path, license: Option<&str>) -> Result<usize> {
-    build_keeping(input, out, license, false).map(|(n, _)| n)
+    build_keeping(input, out, license, false, None).map(|(n, _)| n)
 }
 
 /// `build` with `first_wins` (see `rows_keeping`); returns the places and the names left out.
@@ -185,19 +185,25 @@ pub fn build_keeping(
     out: &Path,
     license: Option<&str>,
     first_wins: bool,
+    keep_input: Option<&Path>,
 ) -> Result<(usize, usize)> {
     // the table is the user's only copy: a sheet written over it (or a helper file of the build) would destroy it
-    for (path, what) in [
-        (out.to_path_buf(), "the output"),
-        (
-            out.with_extension("places-input.csv"),
-            "the build's helper file",
-        ),
-        (
-            out.with_extension("places-meta.json"),
-            "the build's helper file",
-        ),
-    ] {
+    let kept = keep_input.map(Path::to_path_buf);
+    for (path, what) in kept
+        .iter()
+        .map(|k| (k.clone(), "the --keep-input file"))
+        .chain([
+            (out.to_path_buf(), "the output"),
+            (
+                out.with_extension("places-input.csv"),
+                "the build's helper file",
+            ),
+            (
+                out.with_extension("places-meta.json"),
+                "the build's helper file",
+            ),
+        ])
+    {
         if same_file(input, &path) {
             bail!(
                 "--places: {} is {what} too: writing it would destroy the table; give the sheet another name",
@@ -240,7 +246,14 @@ pub fn build_keeping(
             "places_title": title,
         });
         std::fs::File::create(&meta_path)?.write_all(meta.to_string().as_bytes())?;
-        crate::builder::build(&csv_path, out, None, None, None, None, Some(&meta_path))
+        crate::builder::build(&csv_path, out, None, None, None, None, Some(&meta_path))?;
+        // the sheet's passport names the hash of this file (input_blake2b256), not of the friendly table: a signed
+        // snapshot of the release's inputs needs these bytes (29.11.2026, RP-2: the world sheet of places)
+        if let Some(keep) = keep_input {
+            std::fs::copy(&csv_path, keep)
+                .with_context(|| format!("--keep-input: cannot write {}", keep.display()))?;
+        }
+        Ok(())
     })();
     // the two files are this build's own scaffolding; they go whatever happened
     let _ = std::fs::remove_file(&csv_path);

@@ -356,6 +356,35 @@ fn closes_with_short_postcode(toks: &[&str], position: usize) -> bool {
             .is_some_and(|digits| digits < 5 && digits == toks[position].len())
 }
 
+/// A sheet whose short code follows the house number under a leading or fused street type (city_tail
+/// `postal_after_house` = "1", Belgium: "Antwerpsesteenweg 20, 2950 Kapellen"): a token of exactly
+/// `postal_digits` digits after the first number of the query is the code. Without it four digits were
+/// never a code there, and a street with namesakes across the country took a house of another town
+/// (27.11.2026: `pc_exact` on 10 of the 2 000 clean answers). The first number stays the house
+/// ("Chaussée de Waterloo 1510, 1180 Uccle").
+fn short_postcode_after_house(toks: &[&str], position: usize) -> bool {
+    short_postcode_after_house_in(&crate::rules::rules().city_tail, toks, position)
+}
+
+fn short_postcode_after_house_in(
+    cfg: &std::collections::HashMap<String, String>,
+    toks: &[&str],
+    position: usize,
+) -> bool {
+    cfg.get("postal_after_house").map(String::as_str) == Some("1")
+        && toks[position].bytes().all(|byte| byte.is_ascii_digit())
+        && cfg
+            .get("postal_digits")
+            .and_then(|digits| digits.parse::<usize>().ok())
+            .is_some_and(|digits| digits < 5 && digits == toks[position].len())
+        && toks[..position].iter().any(|token| {
+            token
+                .bytes()
+                .next()
+                .is_some_and(|byte| byte.is_ascii_digit())
+        })
+}
+
 /// Test-observer for the two real house-suffix syntax branches.  It uses
 /// the same predicates as `build_hyp` and the compound-token hypothesis; an
 /// index-specific rep dictionary still decides whether a particular suffix is
@@ -424,7 +453,13 @@ pub fn query_cascade(addr: &Index, poi: Option<&Index>, q: &str, k: usize) -> Ve
     let q = &*crate::norm::without_postal_box(q);
     let mut hits = query_cascade_unmarked(addr, poi, q, k);
     hits = best_listed_address(addr, poi, q, k, hits);
-    if let Some(known) = known_elsewhere(addr, bound_query(q), &hits) {
+    if let Some(house) = reread_for_a_house(addr, q, k, &hits) {
+        hits = house;
+    }
+    // the flat after the house ("Brugmannplein 1 bus 2") is no part of the known house: the rule reads the number as
+    // the end of the line (Belgium, 28.11.2026: the distorted set lost 4 such lines the line without "bus" answers)
+    let unflat = drop_flat_marks(addr, q);
+    if let Some(known) = known_elsewhere(addr, bound_query(unflat.as_deref().unwrap_or(q)), &hits) {
         hits.insert(0, known);
         hits.truncate(bound_k(k).max(1));
     }
@@ -443,7 +478,7 @@ pub fn query_cascade(addr: &Index, poi: Option<&Index>, q: &str, k: usize) -> Ve
 /// Does the answer get `TOWN_NOT_ON_SHEET`: it is outside the town the line names and the sheet lacks, and it dropped
 /// the end of the line, where that town stands. The town reader also takes a noise segment ("Tel. 020 …", "t.a.v.
 /// Receptie") or a region for a town; on the 59 open sets of 14.11.2026 the mark on every answer outside it cost 1 197
-/// right answers, on these 51 (ANSWERS §331, variant C).
+/// right answers, on these 51.
 fn off_sheet_town_mark(town: &crate::verdict::NamedTown, h: &Hit) -> bool {
     h.flags.contains(&"dropped_suffix") && crate::verdict::outside_off_sheet_town(town, h)
 }
@@ -602,6 +637,91 @@ fn listed_address_quality(hits: &[Hit]) -> (u8, u8, u8) {
     (rank, u8::from(named), u8::from(exact_street))
 }
 
+/// The readings of `reread` are for sheets whose street type stands last and whose postcode is five digits (city_tail
+/// `street_type_last` and `postal_digits` of the sheet's own rules): the form they are written in.
+fn rereads(addr: &Index) -> bool {
+    let is = |key: &str, value: &str| addr.rules.city_tail.get(key).is_some_and(|v| v == value);
+    is("street_type_last", "1") && is("postal_digits", "5")
+}
+
+/// A line that ended without a house (nothing, a town, a street, a crossing or a neighbour's door) is read again:
+/// without the flat of its street part, by its postcode in place of its town ("9765 Marklein Ave, Los Angeles, CA 91343"
+/// stands in North Hills: the postal town is not the sheet's commune, and the town answered for itself), and with the
+/// type word its street left out ("433 S 14th"). Only an exact street with the house, or a number between two houses of
+/// it, is taken: inside the postcode written, without one in the town named; among the types, only when a single house answers.
+/// An answer that dropped the town or supplied the type stands below a full one (`REREAD_CONFIDENCE`).
+fn reread_for_a_house(addr: &Index, q: &str, k: usize, hits: &[Hit]) -> Option<Vec<Hit>> {
+    if !rereads(addr)
+        || hits.first().is_some_and(|h| {
+            matches!(h.precision, "house" | "interp") || h.flags.contains(&"poi_layer")
+        })
+    {
+        return None;
+    }
+    let readings = crate::reread::readings(q)?;
+    let house = |h: &Hit| {
+        matches!(h.precision, "house" | "interp")
+            && h.flags.contains(&"street_exact")
+            && !h.flags.contains(&"ambiguous_far")
+    };
+    let inside = |h: &Hit| h.flags.contains(&"pc_exact");
+    let ask = |line: &str, named: &dyn Fn(&Hit) -> bool| {
+        let found = query_cascade_unmarked(addr, None, line, k);
+        found
+            .first()
+            .is_some_and(|h| house(h) && named(h))
+            .then_some(found)
+    };
+    // a postcode written is the place: a house of the named town outside it is not the one asked ("300 N Broadway,
+    // Lexington, KY 40508" with "St" is Broadway Street of Nicholasville, 40356)
+    let named = |h: &Hit| {
+        if readings.by_postcode.is_empty() {
+            h.flags.contains(&"commune_exact")
+        } else {
+            inside(h)
+        }
+    };
+    if let Some(found) = readings
+        .without_flat
+        .as_deref()
+        .and_then(|line| ask(line, &named))
+    {
+        return Some(found);
+    }
+    if let Some(found) = readings
+        .by_postcode
+        .iter()
+        .find_map(|line| ask(line, &inside))
+    {
+        return Some(below(found));
+    }
+    let mut typed: Option<Vec<Hit>> = None;
+    for line in &readings.with_type {
+        let Some(found) = ask(line, &named) else {
+            continue;
+        };
+        match &typed {
+            Some(one) if !same_house(&one[0], &found[0]) => return None,
+            Some(_) => {}
+            None => typed = Some(found),
+        }
+    }
+    typed.map(below)
+}
+
+fn same_house(a: &Hit, b: &Hit) -> bool {
+    a.street == b.street && a.housenumber == b.housenumber && a.postcode == b.postcode
+}
+
+const REREAD_CONFIDENCE: f32 = 0.60;
+
+fn below(mut hits: Vec<Hit>) -> Vec<Hit> {
+    for h in &mut hits {
+        h.confidence = h.confidence.min(REREAD_CONFIDENCE);
+    }
+    hits
+}
+
 /// "1 quai Bourbon ; 3 rue des Deux-Ponts, Paris 4e": the line read whole stands unless one of the addresses it lists,
 /// read with the town of its tail, answers strictly more exactly (17.11.2026, French Mérimée set: +37, no loss on the
 /// stored answers of the pin; the line read whole already picks the second door when it is the one the sheet holds).
@@ -645,7 +765,7 @@ fn query_cascade_unmarked(addr: &Index, poi: Option<&Index>, q: &str, k: usize) 
         return hits;
     }
     // a town of another country, named with its country ("Berlin, Germany" on the sheet of Spain): only the world
-    // sheet can answer it, and only with a town of that country (09.11.2026, ANSWERS §294: "Toronto, Canada" got a
+    // sheet can answer it, and only with a town of that country ("Toronto, Canada" got a
     // Spanish "Cañada", "Berlin, Germany" nothing)
     if let Some(hits) = foreign_town(addr, q, k) {
         return hits;
@@ -672,6 +792,14 @@ fn query_cascade_unmarked(addr: &Index, poi: Option<&Index>, q: &str, k: usize) 
     let q = unboxed.as_deref().unwrap_or(q);
     let unregioned = drop_region_words(addr, q);
     let q = unregioned.as_deref().unwrap_or(q);
+    let unlettered = drop_postal_letter_prefix(addr, q);
+    let q = unlettered.as_deref().unwrap_or(q);
+    let unbracketed = drop_bracket_after_town(addr, q);
+    let q = unbracketed.as_deref().unwrap_or(q);
+    let unmarked_number = drop_number_words(addr, q);
+    let q = unmarked_number.as_deref().unwrap_or(q);
+    let unlandmarked = drop_landmark_after_code(addr, q);
+    let q = unlandmarked.as_deref().unwrap_or(q);
     if let Some(hits) = postcode_town_answer(addr, q, k) {
         return hits;
     }
@@ -693,7 +821,21 @@ fn query_cascade_unmarked(addr: &Index, poi: Option<&Index>, q: &str, k: usize) 
     let hits = if settled {
         hits
     } else {
-        short_title_retry(addr, q, k).unwrap_or(hits)
+        fused_type_retry(addr, q, k)
+            .or_else(|| short_title_retry(addr, q, k))
+            .or_else(|| {
+                hits.first()
+                    .is_none_or(|h| h.precision != "house")
+                    .then(|| postcode_dropped_retry(addr, q, k))
+                    .flatten()
+            })
+            .or_else(|| {
+                hits.first()
+                    .is_none_or(|h| h.precision == "city")
+                    .then(|| town_dropped_retry(addr, q, k))
+                    .flatten()
+            })
+            .unwrap_or(hits)
     };
     let hits = leading_type_retry(addr, q, k, &hits).unwrap_or(hits);
     if let Some(crossing) = addr.crossing_answer(q, &hits) {
@@ -940,6 +1082,275 @@ fn drop_ordinal_suffixes(addr: &Index, q: &str) -> Option<String> {
             } else {
                 w.to_string()
             }
+        })
+        .collect();
+    changed.then(|| words.join(" "))
+}
+
+/// The query with a street type abbreviated at the end of a fused word written in full ("Kapelstr. 100" ->
+/// "Kapelstraat 100", "Battelsestwg. 139" -> "Battelsesteenweg 139", "Campingln. 12" -> "Campinglaan 12"), on a sheet
+/// whose city_tail `fused_type_suffixes` lists the pairs ("str=straat ln=laan"): a word of letters that ends with the
+/// short form, optionally with a dot, after at least three letters. Dutch fuses the type into the street name, so the
+/// sheet keys "kapelstraat" and the short form matched nothing (Belgium, 27.11.2026). The short form as a word of its
+/// own is written out next to a word of the name ("Grote stwg. 133", "stwg. Op Brussel 162"), never alone before the
+/// number ("str. 4"). None for every other query.
+/// A query answered with no house whose short code follows the house (city_tail `postal_after_house`) is asked once more
+/// without that code, and the answer stands only on the commune the query names: the code was wrong
+/// for the place ("Lommelsebaan 11, 2940 Hechtel-Eksel": the town is 3940) or a broken name after it
+/// kept the street from being read. The dropped code took no place with it: the
+/// answer carries `commune_exact`, so a query with the code alone stays silent.
+fn postcode_dropped_retry(addr: &Index, q: &str, k: usize) -> Option<Vec<Hit>> {
+    let normalized = normalize(q);
+    let toks: Vec<&str> = normalized.split_whitespace().collect();
+    let position = (0..toks.len())
+        .find(|&i| short_postcode_after_house_in(&addr.rules.city_tail, &toks, i))?;
+    let code = toks[position];
+    let mut dropped = false;
+    let rest: Vec<&str> = q
+        .split_whitespace()
+        .filter(|word| {
+            let bare = word.trim_matches(|c: char| !c.is_ascii_digit());
+            if !dropped
+                && bare == code
+                && word
+                    .trim_matches(|c: char| c.is_ascii_digit() || c == ',')
+                    .is_empty()
+            {
+                dropped = true;
+                return false;
+            }
+            true
+        })
+        .collect();
+    if !dropped {
+        return None;
+    }
+    let hits = addr.query(&rest.join(" "), k);
+    let first = hits.first()?;
+    (first.precision == "house" && first.flags.contains(&"commune_exact")).then_some(hits)
+}
+
+/// "Kikvorsstraat 397, 9000 Gent, naast de kerk": a last segment that opens with one of the sheet's city_tail
+/// `landmark_words` ("naast", "près") is dropped when the segment before it opens with a postal code: the code and the
+/// town have named the place, and the landmark is no part of the address. Kept, it was read as a town ("Naast" is a
+/// village of Soignies) and the line was silent (Belgium, 28.11.2026: a set of hard lines). Without a code before it
+/// the segment stays: there the landmark may be all the place the line has. None for every other query.
+fn drop_landmark_after_code(addr: &Index, q: &str) -> Option<String> {
+    let cfg = &addr.rules.city_tail;
+    let words: Vec<String> = cfg
+        .get("landmark_words")?
+        .split_whitespace()
+        .map(str::to_lowercase)
+        .collect();
+    let digits = cfg.get("postal_digits")?.parse::<usize>().ok()?;
+    let (head, last) = q.rsplit_once(',')?;
+    let first = normalize(last);
+    let first = first.split(' ').next().unwrap_or_default();
+    if !words.iter().any(|w| w == first) {
+        return None;
+    }
+    let before = head.rsplit_once(',').map_or(head, |(_, segment)| segment);
+    let code = before.split_whitespace().next()?;
+    (code.len() == digits && code.bytes().all(|b| b.is_ascii_digit())).then(|| head.to_string())
+}
+
+/// "Plein nr. 74, 9970 Kaprijke": a word the sheet's city_tail `number_words` lists ("nr"), with or without its dot,
+/// right before a house number is dropped. Read as written it took the street's place and the line was silent
+/// (Belgium, 28.11.2026: a set of hard lines, 3 of 5 such lines). Only before digits and never as the first word, so a
+/// street named with the word stays. None for every other query.
+fn drop_number_words(addr: &Index, q: &str) -> Option<String> {
+    let marks: Vec<String> = addr
+        .rules
+        .city_tail
+        .get("number_words")?
+        .split_whitespace()
+        .map(str::to_lowercase)
+        .collect();
+    let words: Vec<&str> = q.split(' ').filter(|w| !w.is_empty()).collect();
+    let mut out: Vec<&str> = Vec::with_capacity(words.len());
+    let mut changed = false;
+    for (i, word) in words.iter().enumerate() {
+        let bare = word.trim_end_matches('.').to_lowercase();
+        let before_digits = words
+            .get(i + 1)
+            .is_some_and(|next| next.starts_with(|c: char| c.is_ascii_digit()));
+        if i > 0 && before_digits && marks.contains(&bare) {
+            changed = true;
+            continue;
+        }
+        out.push(word);
+    }
+    changed.then(|| out.join(" "))
+}
+
+/// "Kleine Weg 5, 9950 LIEVEGEM (WAARSCHOOT)": the part of the town in brackets after "code town" at the end of the line is
+/// dropped, on a sheet with city_tail `bracket_after_town`. The town and the code already hold the place; the bracket
+/// made the town segment one the tail grammar did not read (Belgium, 28.11.2026: the antenna list of Flanders writes
+/// every address so; on its 75 such lines of the messy set +2 −0). Only a closing bracket after a segment that opens
+/// with a postal code of the sheet's length: brackets elsewhere carry the address itself (the Canadian TAFL list). None
+/// for every other query.
+fn drop_bracket_after_town(addr: &Index, q: &str) -> Option<String> {
+    let cfg = &addr.rules.city_tail;
+    if cfg.get("bracket_after_town").map(String::as_str) != Some("1") {
+        return None;
+    }
+    let digits = cfg.get("postal_digits")?.parse::<usize>().ok()?;
+    let trimmed = q.trim_end();
+    let open = trimmed.strip_suffix(')')?.rfind('(')?;
+    let before = trimmed[..open].trim_end();
+    // the last segment, or the whole line when it is only "code town (part)"
+    let (head, segment) = match before.rsplit_once(',') {
+        Some((head, segment)) => (Some(head), segment),
+        None => (None, before),
+    };
+    let code = segment.split_whitespace().next()?;
+    let town = segment.split_whitespace().nth(1);
+    (code.len() == digits && code.bytes().all(|b| b.is_ascii_digit()) && town.is_some())
+        .then(|| head.map_or_else(|| segment.to_string(), |head| format!("{head},{segment}")))
+}
+
+/// "Chaussée De Waterloo 1357, B-1180 Uccle": the country letter before a postal code ("B-1180", "B1180", "B 1180") is
+/// dropped at the start of a segment, on a sheet whose city_tail `postal_letter_prefix` names the letter ("b"). Kept,
+/// it hid the code, and a four-digit house took the code's place (the street answered without its house); a line of the
+/// code and town alone ("B-1000 Bruxelles") stayed silent (Belgium, 28.11.2026). Only digits of the sheet's code length
+/// follow the letter, so a box ("12 b 3") and a house letter stay. None for every other query.
+fn drop_postal_letter_prefix(addr: &Index, q: &str) -> Option<String> {
+    let cfg = &addr.rules.city_tail;
+    let letter = cfg.get("postal_letter_prefix")?.to_lowercase();
+    let digits = cfg.get("postal_digits")?.parse::<usize>().ok()?;
+    let code = |t: &str| t.len() == digits && t.bytes().all(|b| b.is_ascii_digit());
+    let mut changed = false;
+    let segments: Vec<String> = q
+        .split(',')
+        .map(|segment| {
+            let lead = segment.len() - segment.trim_start().len();
+            let body = &segment[lead..];
+            let mut words = body.splitn(2, ' ');
+            let first = words.next().unwrap_or_default();
+            let rest = words.next();
+            let lower = first.to_lowercase();
+            if let Some(tail) = lower.strip_prefix(letter.as_str()) {
+                let tail = tail.strip_prefix('-').unwrap_or(tail);
+                if code(tail) {
+                    changed = true;
+                    return format!(
+                        "{}{}{}",
+                        &segment[..lead],
+                        tail,
+                        rest.map(|r| format!(" {r}")).unwrap_or_default()
+                    );
+                }
+                if tail.is_empty()
+                    && rest.is_some_and(|r| code(r.split(' ').next().unwrap_or_default()))
+                {
+                    changed = true;
+                    return format!("{}{}", &segment[..lead], rest.unwrap_or_default());
+                }
+            }
+            segment.to_string()
+        })
+        .collect();
+    changed.then(|| segments.join(","))
+}
+
+/// "Chemin Des Ecoleirs 193, 6717 Nobressart": a line that ends with a postal code and a town, answered with no house
+/// or only a town, is asked once more with the code alone, on a sheet with city_tail `town_drop_retry`. The town of a
+/// Belgian code is often a village the build does not tie to the address (6717 holds Attert, Nobressart, Thiaumont…), and
+/// then it took the place the street needs to be read with a typo; with the code alone the street is found ("Chemin
+/// des Ecoliers 193", Attert). The answer stands only as a house or an interpolation inside the code (`pc_exact`), so
+/// the dropped town can only have narrowed a place the code already holds (Belgium, 28.11.2026: the distorted set lost
+/// such lines to typos).
+fn town_dropped_retry(addr: &Index, q: &str, k: usize) -> Option<Vec<Hit>> {
+    let cfg = &addr.rules.city_tail;
+    if cfg.get("town_drop_retry").map(String::as_str) != Some("1") {
+        return None;
+    }
+    let digits = cfg.get("postal_digits")?.parse::<usize>().ok()?;
+    let (head, tail) = q.rsplit_once(',')?;
+    let mut words = tail.split_whitespace();
+    let code = words.next()?;
+    let town: Vec<&str> = words.collect();
+    if head.trim().is_empty()
+        || code.len() != digits
+        || !code.bytes().all(|b| b.is_ascii_digit())
+        || !town.iter().any(|w| w.chars().any(char::is_alphabetic))
+    {
+        return None;
+    }
+    let hits = addr.query(&format!("{head}, {code}"), k);
+    let first = hits.first()?;
+    (matches!(first.precision, "house" | "interp") && first.flags.contains(&"pc_exact"))
+        .then_some(hits)
+}
+
+/// The answer to the query with its fused street types written in full (`expand_fused_type_suffixes`), when the
+/// query as written found no house on the exact street of the exact commune or postal code. Read as a retry because a
+/// bilingual Brussels name ("Rue du Relais Pleisterstr 16") finds its French half as written and loses it once the
+/// Dutch half is expanded (Belgium, 27.11.2026). The expanded street must be exact and the place must hold: a house or
+/// an interpolation in the commune or postal code the line names, or a house when the line names no place at all (its
+/// words beyond the numbers no more than the street's) — the answer the written-out line gets (Belgium,
+/// 28.11.2026: the distorted set lost 15 lines of the short form, "Koosterstr. 51" silent where "Koosterstraat 51" is
+/// a house, "Dorpsstr. 36, 3930 Achel" silent where "Dorpsstraat 36" is an interpolation).
+fn fused_type_retry(addr: &Index, q: &str, k: usize) -> Option<Vec<Hit>> {
+    let expanded = expand_fused_type_suffixes(addr, q)?;
+    let hits = addr.query(&expanded, k);
+    let first = hits.first()?;
+    let placed = first.flags.contains(&"commune_exact") || first.flags.contains(&"pc_exact");
+    let placeless = || {
+        let street = normalize(&first.street).split_whitespace().count();
+        let written = normalize(&expanded)
+            .split_whitespace()
+            .filter(|w| !w.starts_with(|c: char| c.is_ascii_digit()))
+            .count();
+        written <= street
+    };
+    (first.flags.contains(&"street_exact")
+        && match first.precision {
+            "house" => placed || placeless(),
+            "interp" => placed,
+            _ => false,
+        })
+    .then_some(hits)
+}
+
+fn expand_fused_type_suffixes(addr: &Index, q: &str) -> Option<String> {
+    let pairs: Vec<(&str, &str)> = addr
+        .rules
+        .city_tail
+        .get("fused_type_suffixes")?
+        .split_whitespace()
+        .filter_map(|pair| pair.split_once('='))
+        .collect();
+    let mut changed = false;
+    let split: Vec<&str> = q.split(' ').collect();
+    let words: Vec<String> = split
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(at, w)| {
+            let (body, tail) = w.split_at(w.find(|c: char| !c.is_alphabetic()).unwrap_or(w.len()));
+            let tail_ok = tail.is_empty() || tail == "." || tail == "," || tail == ".,";
+            if !tail_ok {
+                return w.to_string();
+            }
+            let lower = body.to_lowercase();
+            for (short, full) in &pairs {
+                if let Some(prefix) = lower.strip_suffix(short) {
+                    // glued to a name of three letters or more ("dorpsstr"), or a word of its own next to a word of
+                    // the name ("Grote stwg.", "stwg. Op Brussel"); a short name ending with its letters ("Dstr") and
+                    // the short form alone before the number ("str. 4") stay
+                    let named = at > 0
+                        || split
+                            .get(1)
+                            .is_some_and(|next| next.starts_with(|c: char| c.is_alphabetic()));
+                    if prefix.chars().count() >= 3 || (prefix.is_empty() && named) {
+                        changed = true;
+                        let kept: String = body.chars().take(prefix.chars().count()).collect();
+                        return format!("{kept}{full}{}", tail.trim_start_matches('.'));
+                    }
+                }
+            }
+            w.to_string()
         })
         .collect();
     changed.then(|| words.join(" "))
@@ -1358,6 +1769,24 @@ fn postcode_town_answer(addr: &Index, q: &str, k: usize) -> Option<Vec<Hit>> {
         return None;
     }
     let town = words.join(" ");
+    // On a sheet with `place_own_name` the code's own zone answers when its commune carries the town's name: "1050
+    // Bruxelles" is Ixelles (the city of Brussels by name), "1000 Bruxelles" the centre of the city, not the middle of
+    // all its fragments (Belgium, 28.11.2026). The build names the zone of each code "pc<code>".
+    if cfg.get("place_own_name").map(String::as_str) == Some("1") {
+        let code = toks
+            .iter()
+            .find(|t| t.len() == digits && t.bytes().all(|b| b.is_ascii_digit()))?;
+        let zone = addr.query(&format!("pc{code}"), k);
+        if zone.first().is_some_and(|z| {
+            z.precision == "city"
+                && addr
+                    .communes_by_name(&town)
+                    .iter()
+                    .any(|&id| addr.commune_name(id) == z.commune)
+        }) {
+            return Some(zone);
+        }
+    }
     let hits = addr.query(&town, k);
     hits.first()
         .is_some_and(|h| h.precision == "city" && h.flags.contains(&"place_exact"))
@@ -1368,12 +1797,14 @@ fn postcode_town_answer(addr: &Index, q: &str, k: usize) -> Option<Vec<Hit>> {
 const EXONYMS: &str = include_str!("exonyms.tsv");
 
 /// The query with its last comma segment put in the local name, when that segment is an exonym ("Marienplatz 1,
-/// Munich"), is not itself a commune of this sheet, and its local name is one. Data, read for every sheet alike;
-/// None for every other query, so the path of all other queries is untouched.
+/// Munich"), is not itself a commune of this sheet, and its local name is one. A query that is only the exonym
+/// ("Brussels") becomes the local name: read as written it found a street ("Bussels", Belgium, 28.11.2026). Data,
+/// read for every sheet alike; None for every other query, so the path of all other queries is untouched.
 fn exonym_rewrite(addr: &Index, q: &str) -> Option<String> {
-    let (head, tail) = q.rsplit_once(',')?;
+    let (head, tail) = q.rsplit_once(',').unwrap_or(("", q));
     let key = normalize(tail);
-    if key.is_empty() || head.trim().is_empty() || addr.has_commune(&key) {
+    let alone = !q.contains(',');
+    if key.is_empty() || (head.trim().is_empty() && !alone) || addr.has_commune(&key) {
         return None;
     }
     let local = EXONYMS
@@ -1382,6 +1813,7 @@ fn exonym_rewrite(addr: &Index, q: &str) -> Option<String> {
         .filter_map(|l| l.split_once('\t'))
         .find(|(e, _)| normalize(e) == key)
         .map(|(_, local)| local)?;
+    // a query of the exonym alone becomes ", <local>": the same answer as the local name written alone
     addr.has_commune(&normalize(local))
         .then(|| format!("{head}, {local}"))
 }
@@ -1520,7 +1952,7 @@ impl Index {
         let mut hits = self.query(&special.rest, k);
         // "c/o Jacobs University Bremen Campusring 1 Bremen, 28759Bremen": what follows the first comma is not
         // always the address, and a weak answer to it ("Bremen" street 190 km away) is worse than the old way,
-        // which answers the line whole or stays silent (PRINCIPLES 1.3-bis; pin 0.9.0, DE 5k dirty row 3271)
+        // which answers the line whole or stays silent
         if special.kind == crate::forms::SpecialKind::CareOf && hits.first().is_none_or(hit_is_weak)
         {
             return None;
@@ -1831,7 +2263,7 @@ fn own_answer(addr: &Index, q: &str, k: usize) -> Option<Vec<Hit>> {
 
 /// Words that name a kind of place and not a place, in the languages of the released sheets, normalized. A place
 /// layer holds records named only so («Ecole.», «Hospital», «Igreja»), and «école Paris» was answered by one of them,
-/// not weak (15.11.2026, ANSWERS §337, kind 3 of the check): which school of Paris it is the query does not say. No
+/// not weak: which school of Paris it is the query does not say. No
 /// branch by country: the word is a kind of place in any sheet. A town hall and a main station are left out: a town
 /// has one, and «Mairie, Bourg» or «Hauptbahnhof, Hamburg» names it.
 const PLACE_KIND_WORDS: &[&str] = &[
@@ -1956,7 +2388,7 @@ fn latin_form(q: &str) -> Option<String> {
 
 /// The query ends with a region of the address sheet and names no town: «First Congregational Church, Michigan»,
 /// «Aeropuerto Nacional El Lencero, Estado de Veracruz». The place layer carries no region, so its namesakes in other
-/// regions won (15.11.2026, ANSWERS §337: of 396 Mexican and 249 US places named so, 70 and 113 found). The layer is
+/// regions won (of 396 Mexican and 249 US places named so, 70 and 113 found). The layer is
 /// asked the name alone, ten deep, and the places whose town the sheet's `commune_regions` table puts in that region
 /// (within COMMUNE_REGION_RADIUS_KM of a point of it) are kept, in the layer's order. None when the query names no
 /// region, the sheet has no table, the ordinary answer already lies in the region, or no place of the region is found:
@@ -2007,7 +2439,7 @@ const NAMED_TOWN_REACH_KM: f64 = 5.0;
 /// than NAMED_TOWN_REACH_KM from it, or there is none: the place is recorded under a village of that town («Station
 /// Vinkeveen» under Vinkeveen, the query names De Ronde Venen). The layer is asked the name alone, focused on the town's
 /// point, and its places within reach are kept. None when the query ends with no such town, nothing stands before it,
-/// or nothing lies within reach (16.11.2026, ANSWERS §337).
+/// or nothing lies within reach.
 fn places_near_named_city(
     addr: &Index,
     poi: &Index,
@@ -2053,7 +2485,7 @@ const DISTRICT_REACH_KM: f64 = 3.0;
 /// (`district_point`), and the place whose name is exactly the name before the district within reach of that point is
 /// kept. The answer is flagged `place_district`; it is asked only when `places_near_named_city` found nothing. None
 /// when the layer knows the name exactly in a town the query names, no tail of the query makes a district point, or no
-/// place of exactly that name lies within reach (16.11.2026, ANSWERS §337).
+/// place of exactly that name lies within reach.
 fn places_in_named_district(
     poi: &Index,
     ordinary: Option<&Hit>,
@@ -2892,7 +3324,7 @@ fn glued_city_region(
     // "233 S Wacker Dr Chicago IL 60606": no comma at all (end 0), the one segment holds the street, the city and
     // the tail. The region and the code split off here as for "…, Chicago IL 60606"; street_glued_to_city then
     // cuts the city from the street, and only on a sheet whose type trails the name and for a segment opened by
-    // the house number — any other rebuilt query puts the city first and the grammar refuses it (ANSWERS §300).
+    // the house number — any other rebuilt query puts the city first and the grammar refuses it.
     if !has_form("region_postal") {
         return None;
     }
@@ -7607,20 +8039,31 @@ fn homonym_prominence_first() -> bool {
 /// letters are a house number and a word ("2703 Te Anga Road", "1005 Te Ngae Road"; New Zealand, 18.11.2026).
 /// `glued_street_words` = "1": people glue or split a word of a street name the register writes the
 /// other way ("576 Camphill Road" ↔ "Camp Hill Road", "43 Eastbank Road" ↔ "East Bank Road", New
-/// Zealand). Off without the key.
+/// Zealand). "fused": the type is written into the name, so the last word is joined too ("Stations
+/// plein 18" ↔ "Stationsplein", "Borstel straat" ↔ "Borstelstraat"; Belgium, 27.11.2026). Off without
+/// the key.
 fn glued_street_words() -> bool {
-    crate::rules::rules()
-        .city_tail
-        .get("glued_street_words")
-        .map(String::as_str)
-        == Some("1")
+    glued_words_mode(&crate::rules::rules().city_tail).0
+}
+
+fn glued_type_words() -> bool {
+    glued_words_mode(&crate::rules::rules().city_tail).1
+}
+
+/// (words are glued and split, the type word is joined too) for the sheet's `glued_street_words`.
+fn glued_words_mode(cfg: &std::collections::HashMap<String, String>) -> (bool, bool) {
+    match cfg.get("glued_street_words").map(String::as_str) {
+        Some("1") => (true, false),
+        Some("fused") => (true, true),
+        _ => (false, false),
+    }
 }
 
 /// Street-phrase variants with one name word split in two ("camphill road" → "camp hill road") or two
 /// adjacent name words joined ("bald hill road" → "baldhill road"); the last word (the street type)
 /// stays. Each part keeps at least three letters, so every variant is an exact key the commune lookup
 /// reads in one FST step; at most 12 variants.
-fn glued_word_variants(phrase: &str) -> Vec<String> {
+fn glued_word_variants_with(phrase: &str, join_type: bool) -> Vec<String> {
     let w: Vec<&str> = phrase.split(' ').filter(|t| !t.is_empty()).collect();
     let mut out = Vec::new();
     if w.len() < 2 {
@@ -7640,8 +8083,9 @@ fn glued_word_variants(phrase: &str) -> Vec<String> {
             out.push(v.join(" "));
         }
     }
-    for i in 0..name.len().saturating_sub(1) {
-        let (a, b) = (name[i], name[i + 1]);
+    let joined = if join_type { &w[..] } else { name };
+    for i in 0..joined.len().saturating_sub(1) {
+        let (a, b) = (joined[i], joined[i + 1]);
         if a.chars().count() >= 3
             && b.chars().count() >= 3
             && a.chars().chain(b.chars()).all(|c| c.is_alphabetic())
@@ -9315,6 +9759,11 @@ impl Index {
         self.communes_fst.get(norm.as_bytes()).is_some()
     }
 
+    /// Does the sheet hold one commune only (Monaco, a sheet of one's own town)? Then a line needs no town to be placed.
+    pub fn one_commune(&self) -> bool {
+        self.communes_fst.len() == 1
+    }
+
     /// Does `norm` (already normalized) name a commune of this sheet: its exact name, or the leading words of
     /// one ("marseille" of "marseille 2e arrondissement")?
     pub fn names_commune(&self, norm: &str) -> bool {
@@ -10151,8 +10600,8 @@ impl Index {
     /// names no commune of the sheet. True when a commune spelt by the longest name in the tail lies within
     /// NAMED_LOCALITY_RADIUS_KM of the answer and holds fewer addresses than the answer's own commune: "Berlin" holds
     /// 17 houses and its district Mitte 6 125, "New York" 5 and Chinatown 4 538, so the house of the district is in
-    /// the city named. Two towns of their own ("bourg" next to "ville") stay apart. `gridpin exists` reads it
-    /// (ANSWERS §284 p.5). The looser parts of `near_named_locality` are left out: the town's words leading the
+    /// the city named. Two towns of their own ("bourg" next to "ville") stay apart. `gridpin exists` reads it.
+    /// The looser parts of `near_named_locality` are left out: the town's words leading the
     /// answer's commune or standing in its street let "Mont-ral" pass as "Mont-ras" 183 km away and "…, Napoli" as
     /// the street "Borgo Napoli" 290 km away (09.11.2026, 22 596 rows of ten countries).
     pub fn hit_in_named_city_of_districts(&self, q: &str, hit: &Hit) -> Option<bool> {
@@ -10289,7 +10738,45 @@ impl Index {
         // city: take their weighted centroid and summed prominence. Distant true homonyms
         // (hundreds of km apart) stay out of the group.
         let ids = self.communes_by_name(name);
-        if let Some(&top) = ids.iter().max_by_key(|&&id| self.commune_prominence(id)) {
+        // On a sheet with city_tail `place_own_name` the place is the commune whose own name is the one asked for,
+        // and when no commune has it as its own (a name only carried as a second one, "Brussel"), the display name
+        // the most addresses answer to, its fragments summed: a city split by postal code ("Bruxelles": 1000, 1020,
+        // 1120, 1130) is not outweighed by one larger commune that carries the name as a second one (every Brussels
+        // commune answers to "Bruxelles", and Schaerbeek alone outweighed each fragment, Belgium, 28.11.2026). Elsewhere
+        // the most prominent fragment: Serbia splits a town into parts ("Novi Grad", "Donji Grad" of Subotica) and
+        // the commune of the town's own name is another, small one (the rule on every sheet: clean −2, owner −5).
+        let own_name = self
+            .rules
+            .city_tail
+            .get("place_own_name")
+            .map(String::as_str)
+            == Some("1");
+        let heaviest = if own_name {
+            let own = ids
+                .iter()
+                .map(|&id| self.commune_name(id))
+                .find(|display| normalize(display) == name);
+            let mut by_name: HashMap<&str, u64> = HashMap::new();
+            for &id in &ids {
+                *by_name.entry(self.commune_name(id)).or_default() +=
+                    u64::from(self.commune_prominence(id));
+            }
+            own.or_else(|| {
+                by_name
+                    .iter()
+                    .max_by(|a, b| a.1.cmp(b.1).then_with(|| b.0.cmp(a.0)))
+                    .map(|(name, _)| *name)
+            })
+        } else {
+            ids.iter()
+                .max_by_key(|&&id| self.commune_prominence(id))
+                .map(|&id| self.commune_name(id))
+        };
+        if let Some(&top) = ids
+            .iter()
+            .filter(|&&id| Some(self.commune_name(id)) == heaviest)
+            .max_by_key(|&&id| self.commune_prominence(id))
+        {
             let (tla, tlo) = self.commune_coord(top);
             if tla != 0.0 || tlo != 0.0 {
                 // merge ONLY same-named entries (same display name as the most prominent):
@@ -10916,7 +11403,7 @@ impl Index {
             .map_or("", String::as_str);
         if !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit()) {
             // A digit suffix is a second number: a span under `house_spans` ("452-456"), otherwise a
-            // fraction house ("36/1", ANSWERS §303). Glued ("361") it would name another house.
+            // fraction house ("36/1"). Glued ("361") it would name another house.
             let sep = if house_spans() { '-' } else { '/' };
             return format!("{number}{sep}{suffix}");
         }
@@ -11137,7 +11624,10 @@ impl Index {
                     .filter_map(|f| swap_last_two_variant(f))
                     .chain(phrases.iter().filter_map(|f| unglue_variant(f)))
                     .chain(if glued_street_words() {
-                        glued_word_variants(&phrases[0])
+                        // the name joined with its type only under a commune the query names in
+                        // full: under a commune read from the start of a word ("Oude Oostendse
+                        // Steenweg 91" as Oudenburg) the joined key took the place of the exact street
+                        glued_word_variants_with(&phrases[0], glued_type_words() && exact_commune)
                     } else {
                         Vec::new()
                     })
@@ -17410,7 +17900,7 @@ impl Index {
                 // French/Italian postcode: 5 digits
                 postcode = Some(t.parse().unwrap_or(0));
                 used[i] = true;
-            } else if closes_with_short_postcode(&toks, i) {
+            } else if closes_with_short_postcode(&toks, i) || short_postcode_after_house(&toks, i) {
                 postcode = Some(t.parse().unwrap_or(0));
                 used[i] = true;
             } else if all_digit && t.len() == 6 {
@@ -18205,7 +18695,7 @@ impl Index {
 
     /// How many records of the sheet stand exactly at this point. On a sheet of places every name of a place (its
     /// name, code and aliases) is a record at the place's point, so this is the number of names the place goes by:
-    /// a capital has dozens in other languages, a village of the same name none (09.11.2026, ANSWERS §294).
+    /// a capital has dozens in other languages, a village of the same name none.
     pub fn names_at(&self, lat: f64, lon: f64) -> usize {
         let (la, lo) = ((lat * 1e7).round() as i32, (lon * 1e7).round() as i32);
         let cell_la = (((lat + 90.0) / 0.01).floor() as i64).clamp(0, 17999) as u32;
@@ -20300,6 +20790,300 @@ mod tests {
         let bin = dir.join("addresses.bin");
         crate::builder::build(&csv, &bin, None, None, None, None, Some(&manifest)).unwrap();
         Index::open(&bin).unwrap()
+    }
+
+    #[test]
+    fn a_landmark_after_the_code_and_town_is_dropped_only_there() {
+        // "Kikvorsstraat 397, 9000 Gent, naast de kerk" (Belgium, 28.11.2026)
+        let rows = "kikvorsstraat,001,gent,9000,9000,397,,3.71,51.02,Kikvorsstraat,Gent\n";
+        let mut idx = forward_postcode_index_for_country("landmark", rows, "be");
+        let tail = |extra: &[(&str, &str)]| {
+            let entries: Vec<(u8, String, String)> = extra
+                .iter()
+                .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+                .collect();
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        idx.rules = tail(&[("landmark_words", "naast pres"), ("postal_digits", "4")]);
+        let drop = |q: &str| drop_landmark_after_code(&idx, q);
+        assert_eq!(
+            drop("Kikvorsstraat 397, 9000 Gent, naast de kerk").as_deref(),
+            Some("Kikvorsstraat 397, 9000 Gent")
+        );
+        assert_eq!(
+            drop("Rue X 3, 4000 Liège, près de l'église").as_deref(),
+            Some("Rue X 3, 4000 Liège")
+        );
+        // no code before it, a last segment of another word, a code of another length: as written
+        assert_eq!(drop("Zilverstraat 17A, naast de kerk"), None);
+        assert_eq!(drop("Kikvorsstraat 397, 9000 Gent, Belgie"), None);
+        assert_eq!(drop("Kikvorsstraat 397, 90000 Gent, naast de kerk"), None);
+        idx.rules = tail(&[("postal_digits", "4")]);
+        assert_eq!(
+            drop_landmark_after_code(&idx, "Kikvorsstraat 397, 9000 Gent, naast de kerk"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_number_word_before_the_house_is_dropped_only_there() {
+        // "Plein nr. 74, 9970 Kaprijke" (Belgium, 28.11.2026)
+        let rows = "plein,001,kaprijke,9970,9970,74,,3.61,51.21,Plein,Kaprijke\n";
+        let mut idx = forward_postcode_index_for_country("number-word", rows, "be");
+        let tail = |extra: &[(&str, &str)]| {
+            let entries: Vec<(u8, String, String)> = extra
+                .iter()
+                .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+                .collect();
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        idx.rules = tail(&[("number_words", "nr")]);
+        let drop = |q: &str| drop_number_words(&idx, q);
+        assert_eq!(
+            drop("Plein nr. 74, 9970 Kaprijke").as_deref(),
+            Some("Plein 74, 9970 Kaprijke")
+        );
+        assert_eq!(drop("Plein NR 74").as_deref(), Some("Plein 74"));
+        // not before a number, first on the line, a word that only starts with it: as written
+        assert_eq!(drop("Plein nr. A, Kaprijke"), None);
+        assert_eq!(drop("Nr. 5 Plein"), None);
+        assert_eq!(drop("Plein nrx 74"), None);
+        idx.rules = tail(&[]);
+        assert_eq!(drop_number_words(&idx, "Plein nr. 74"), None);
+    }
+
+    #[test]
+    fn a_bracket_after_the_code_and_town_is_dropped_only_there() {
+        // "Kleine Weg 5, 9950 LIEVEGEM (WAARSCHOOT)": the antenna list of Flanders (Belgium, 28.11.2026)
+        let rows = "kleine weg,001,lievegem,9950,9950,5,,3.57,51.12,Kleine Weg,Lievegem\n";
+        let mut idx = forward_postcode_index_for_country("bracket-town", rows, "be");
+        let tail = |extra: &[(&str, &str)]| {
+            let entries: Vec<(u8, String, String)> = extra
+                .iter()
+                .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+                .collect();
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        idx.rules = tail(&[("bracket_after_town", "1"), ("postal_digits", "4")]);
+        let drop = |q: &str| drop_bracket_after_town(&idx, q);
+        assert_eq!(
+            drop("Kleine Weg 5, 9950 LIEVEGEM (WAARSCHOOT)").as_deref(),
+            Some("Kleine Weg 5, 9950 LIEVEGEM")
+        );
+        // a bracket in the street, after a town without its code, after a code alone, a code of another length: kept
+        assert_eq!(drop("Rue X (rear) 5, 9950 Lievegem"), None);
+        assert_eq!(drop("Kleine Weg 5, Lievegem (Waarschoot)"), None);
+        assert_eq!(drop("Kleine Weg 5, 9950 (Waarschoot)"), None);
+        assert_eq!(drop("Kleine Weg 5, 99500 Lievegem (Waarschoot)"), None);
+        assert_eq!(
+            drop("9950 Lievegem (Waarschoot)").as_deref(),
+            Some("9950 Lievegem")
+        );
+        idx.rules = tail(&[("postal_digits", "4")]);
+        assert_eq!(
+            drop_bracket_after_town(&idx, "Kleine Weg 5, 9950 LIEVEGEM (WAARSCHOOT)"),
+            None
+        );
+    }
+
+    #[test]
+    fn the_country_letter_before_a_postal_code_is_dropped_only_before_the_code() {
+        // "Chaussée De Waterloo 1357, B-1180 Uccle": the letter hid the code (Belgium, 28.11.2026)
+        let rows = "rue neuve,001,bruxelles,1000,1000,1,,4.35,50.85,Rue Neuve,Bruxelles\n\
+                    rue neuve,001,bruxelles,1000,1000,1357,,4.36,50.86,Rue Neuve,Bruxelles\n";
+        let mut idx = forward_postcode_index_for_country("letter-prefix", rows, "be");
+        let tail = |extra: &[(&str, &str)]| {
+            let entries: Vec<(u8, String, String)> = extra
+                .iter()
+                .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+                .collect();
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        idx.rules = tail(&[("postal_letter_prefix", "b"), ("postal_digits", "4")]);
+        let drop = |q: &str| drop_postal_letter_prefix(&idx, q);
+        assert_eq!(
+            drop("Chaussée De Waterloo 1357, B-1180 Uccle").as_deref(),
+            Some("Chaussée De Waterloo 1357, 1180 Uccle")
+        );
+        assert_eq!(
+            drop("Rue X 1, B1180 Uccle").as_deref(),
+            Some("Rue X 1, 1180 Uccle")
+        );
+        assert_eq!(
+            drop("Rue X 1, b 1180 Uccle").as_deref(),
+            Some("Rue X 1, 1180 Uccle")
+        );
+        assert_eq!(drop("B-1000 Bruxelles").as_deref(), Some("1000 Bruxelles"));
+        // a box, a house letter, a code of another length, a word that only starts with the letter: as written
+        assert_eq!(drop("Rue X 12 b 3, 1000 Bruxelles"), None);
+        assert_eq!(drop("Rue X 12, b 3"), None);
+        assert_eq!(drop("Rue X 1, B-11800 Uccle"), None);
+        assert_eq!(drop("Rue X 1, Bruxelles"), None);
+        assert_eq!(drop("Rue X 1, B1180x Uccle"), None);
+        // the cascade reads the line without the letter: the four-digit house stays a house
+        idx.rules = tail(&[
+            ("enabled", "1"),
+            ("regions", "BRU"),
+            ("forms", "comma"),
+            ("postal_digits", "4"),
+            ("postal_split", "4"),
+            ("postal_after_house", "1"),
+            ("postal_letter_prefix", "b"),
+        ]);
+        let hits = query_cascade_unmarked(&idx, None, "Rue Neuve 1357, B-1000 Bruxelles", 1);
+        assert_eq!(
+            hits.first().and_then(|h| h.housenumber.clone()).as_deref(),
+            Some("1357")
+        );
+        idx.rules = tail(&[("postal_digits", "4")]);
+        assert_eq!(
+            drop_postal_letter_prefix(&idx, "Rue X 1, B-1180 Uccle"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_village_the_address_does_not_carry_gives_way_to_the_postal_code_alone() {
+        // "Schoolbana 193, 6717 Nobressart": the village is not a place of this address, and the typo is read
+        // only with the code alone (Belgium, 28.11.2026)
+        let rows = "schoolbaan,001,attert,6717,6717,193,,5.36712,51.12587,Schoolbaan,Attert\n\
+                    schoolbaan,002,lommel,3920,3920,193,,5.30,51.22,Schoolbaan,Lommel\n"
+            .to_string();
+        let mut idx = forward_postcode_index_for_country("town-drop", &rows, "be");
+        let tail = |extra: &[(&str, &str)]| {
+            let entries: Vec<(u8, String, String)> = extra
+                .iter()
+                .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+                .collect();
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("regions", "WAL"),
+            ("forms", "comma"),
+            ("postal_digits", "4"),
+            ("postal_split", "4"),
+            ("postal_after_house", "1"),
+        ];
+        idx.rules = tail(&[base.as_slice(), &[("town_drop_retry", "1")]].concat());
+        let retry = |idx: &Index, q: &str| {
+            town_dropped_retry(idx, q, 1).map(|h| (h[0].street.clone(), h[0].housenumber.clone()))
+        };
+        assert_eq!(
+            retry(&idx, "Schoolbana 193, 6717 Nobressart"),
+            Some(("Schoolbaan".to_owned(), Some("193".to_owned())))
+        );
+        // a code that does not hold the street, a segment without a code, a code without a town: no retry answer
+        assert_eq!(retry(&idx, "Schoolbana 193, 3600 Nobressart"), None);
+        // a house the street does not have: the neighbour's house is no answer of the retry
+        assert_eq!(retry(&idx, "Schoolbana 999, 6717 Nobressart"), None);
+        assert_eq!(retry(&idx, "Schoolbana 193, Nobressart"), None);
+        assert_eq!(retry(&idx, "Schoolbana 193, 6717"), None);
+        // the cascade asks the retry
+        let hits = query_cascade_unmarked(&idx, None, "Schoolbana 193, 6717 Nobressart", 1);
+        assert_eq!(hits.first().map(|h| h.commune.as_str()), Some("Attert"));
+        idx.rules = tail(&base);
+        assert_eq!(retry(&idx, "Schoolbana 193, 6717 Nobressart"), None);
+    }
+
+    #[test]
+    fn a_city_split_in_fragments_outweighs_a_commune_that_carries_its_name_as_a_second_one() {
+        // Belgium, 28.11.2026: every Brussels commune answers to "Bruxelles"; the city itself is split by postal code,
+        // and Schaerbeek alone outweighed each fragment, so "Bruxelles" answered Schaerbeek
+        let dir =
+            std::env::temp_dir().join(format!("gridpin-place-fragments-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _scratch = Scratch::keep(&dir);
+        let mut rows = String::new();
+        // the city: three postal fragments of 4 houses each, about 4 km apart
+        for (code, lat) in [("1000", 50.846), ("1020", 50.880), ("1120", 50.895)] {
+            for n in 1..=4 {
+                rows.push_str(&format!(
+                    "rue {code},C{code},bruxelles,{code},{code},{n},,4.35{n},{lat},Rue {code},Bruxelles,pc{code}|brussel\n"
+                ));
+            }
+        }
+        // the commune with the city's names as second ones: 9 houses, more than any fragment, fewer than all three
+        for n in 1..=9 {
+            rows.push_str(&format!(
+                "rue s,C2,schaerbeek,1030,1030,{n},,4.38{n},50.865,Rue S,Schaerbeek,pc1030|brussel|bruxelles\n"
+            ));
+        }
+        // a commune heavier than the whole city that carries "Bruxelles" (not "Brussel") as a second name: only the
+        // city's own name keeps the place
+        for n in 1..=15 {
+            rows.push_str(&format!(
+                "rue x,C3,ixelles,1050,1050,{n},,4.37{n},50.83,Rue X,Ixelles,pc1050|bruxelles\n"
+            ));
+        }
+        let csv = dir.join("addresses.csv");
+        std::fs::write(
+            &csv,
+            format!("nom_voie_norm,code_insee,nom_commune_norm,code_postal,code_postal_display,numero,rep,lon,lat,nom_voie,nom_commune,provincia_norm\n{rows}"),
+        )
+        .unwrap();
+        let manifest = dir.join("manifest.json");
+        std::fs::write(
+            &manifest,
+            r#"{"country":"be","layer":"addresses","license":"test","source_release":"test"}"#,
+        )
+        .unwrap();
+        let bin = dir.join("addresses.bin");
+        crate::builder::build(&csv, &bin, None, None, None, None, Some(&manifest)).unwrap();
+        let mut idx = Index::open(&bin).unwrap();
+        let tail = |extra: &[(&str, &str)]| {
+            let entries: Vec<(u8, String, String)> = extra
+                .iter()
+                .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+                .collect();
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        idx.rules = tail(&[("place_own_name", "1")]);
+        // the fixture holds what the rule is about: three fragments of the city, each lighter than Schaerbeek
+        let ids = idx.communes_by_name("bruxelles");
+        let city: Vec<u32> = ids
+            .iter()
+            .filter(|&&id| idx.commune_name(id) == "Bruxelles")
+            .map(|&id| idx.commune_prominence(id))
+            .collect();
+        assert_eq!(city.len(), 3);
+        assert!(ids.iter().any(|&id| idx.commune_name(id) == "Schaerbeek"
+            && city.iter().all(|&p| p < idx.commune_prominence(id))));
+        let place = idx.resolve_place("bruxelles").map(|p| p.2);
+        assert_eq!(place.as_deref(), Some("Bruxelles"));
+        let place = idx.resolve_place("brussel").map(|p| p.2);
+        assert_eq!(place.as_deref(), Some("Bruxelles"));
+        // a name only the commune carries answers it
+        assert_eq!(
+            idx.resolve_place("schaerbeek").map(|p| p.2).as_deref(),
+            Some("Schaerbeek")
+        );
+        // "1050 Bruxelles": the zone of the code, when its commune carries the town named; another town keeps the
+        // town's answer
+        idx.rules = tail(&[
+            ("place_own_name", "1"),
+            ("postcode_town", "1"),
+            ("postal_digits", "4"),
+        ]);
+        let town = |q: &str| postcode_town_answer(&idx, q, 1).map(|h| h[0].commune.clone());
+        assert_eq!(town("1050 Bruxelles").as_deref(), Some("Ixelles"));
+        assert_eq!(town("1030 Schaerbeek").as_deref(), Some("Schaerbeek"));
+        assert_ne!(town("1050 Schaerbeek").as_deref(), Some("Ixelles"));
+        assert_eq!(town("1000 Bruxelles").as_deref(), Some("Bruxelles"));
+        // without the key the town alone answers: the heaviest fragment that carries the name
+        idx.rules = tail(&[("postcode_town", "1"), ("postal_digits", "4")]);
+        assert_eq!(
+            postcode_town_answer(&idx, "1000 Bruxelles", 1)
+                .map(|h| h[0].commune.clone())
+                .as_deref(),
+            Some("Ixelles")
+        );
+        // without the key the most prominent fragment wins, as on every other sheet
+        idx.rules = tail(&[]);
+        assert_eq!(
+            idx.resolve_place("bruxelles").map(|p| p.2).as_deref(),
+            Some("Ixelles")
+        );
     }
 
     fn forward_postcode_index_for_country_with_rules(
@@ -22729,7 +23513,7 @@ mod tests {
             AdminSidecar::MissingWithSibling { .. }
         ));
         // the renamed ADDRESS sheet is told; a PLACE LAYER of the same country beside the address sheet's
-        // sidecar is not (the sidecar is the address sheet's, ANSWERS §336)
+        // sidecar is not (the sidecar is the address sheet's)
         std::fs::write(dir.join("rs_poi.bin"), b"dummy").unwrap();
         let poi = dir.join("rs_poi.bin");
         let poi_sidecar = admin_sidecar(&poi);
@@ -22967,7 +23751,7 @@ mod tests {
 
     #[test]
     fn a_place_named_only_by_a_kind_of_place_is_weak_and_a_named_place_is_not() {
-        // «école Paris» was answered by a record named «Ecole.» of the place layer, not weak (ANSWERS §337)
+        // «école Paris» was answered by a record named «Ecole.» of the place layer, not weak
         let mut ph = vec![
             hit("street", 0.4, vec![]),
             hit("street", 0.4, vec![]),
@@ -29636,7 +30420,7 @@ mod tests {
 
     #[test]
     fn a_query_with_no_comma_at_all_is_read_as_street_city_region_on_a_trailing_type_sheet() {
-        // ANSWERS §300: "233 S Wacker Dr Chicago IL 60606" — no comma anywhere — had no tail at all and no answer.
+        // "233 S Wacker Dr Chicago IL 60606" — no comma anywhere — had no tail at all and no answer.
         let rules = |type_last: bool| {
             let mut entries = vec![
                 (23, "enabled".to_owned(), "1".to_owned()),
@@ -31363,6 +32147,150 @@ krakow,002,krakow,98290,98-290,6,,18.5221,51.7234,Krąków,Krąków
     }
 
     #[test]
+    fn a_short_code_after_the_house_is_read_only_where_the_sheet_says_so() {
+        // Belgium, 27.11.2026: four digits after the house are the code ("Antwerpsesteenweg 20, 2950"); the first
+        // number stays the house ("Chaussée de Waterloo 1510, 1180 Uccle")
+        let cfg = |extra: &[(&str, &str)]| {
+            let mut map: std::collections::HashMap<String, String> = [("postal_digits", "4")]
+                .iter()
+                .map(|(k, v)| ((*k).into(), (*v).into()))
+                .collect();
+            map.extend(extra.iter().map(|(k, v)| ((*k).into(), (*v).into())));
+            map
+        };
+        let on = cfg(&[("postal_after_house", "1")]);
+        let toks = ["antwerpsesteenweg", "20", "2950"];
+        assert!(short_postcode_after_house_in(&on, &toks, 2));
+        assert!(!short_postcode_after_house_in(&cfg(&[]), &toks, 2));
+        assert!(!short_postcode_after_house_in(
+            &cfg(&[("postal_after_house", "0")]),
+            &toks,
+            2
+        ));
+        let waterloo = ["chaussee", "de", "waterloo", "1510", "1180", "uccle"];
+        assert!(!short_postcode_after_house_in(&on, &waterloo, 3));
+        assert!(short_postcode_after_house_in(&on, &waterloo, 4));
+        assert!(!short_postcode_after_house_in(
+            &on,
+            &["kerkstraat", "20", "29500"],
+            2
+        ));
+        assert!(!short_postcode_after_house_in(
+            &on,
+            &["kerkstraat", "20", "295"],
+            2
+        ));
+        assert!(!short_postcode_after_house_in(
+            &on,
+            &["kerkstraat", "20", "29a0"],
+            2
+        ));
+        let five = cfg(&[("postal_after_house", "1"), ("postal_digits", "5")]);
+        assert!(!short_postcode_after_house_in(
+            &five,
+            &["kerkstraat", "20", "2950"],
+            2
+        ));
+    }
+
+    #[test]
+    fn a_wrong_short_code_gives_way_only_to_the_commune_the_query_names() {
+        // "Lommelsebaan 11, 2940 Hechtel-Eksel": the town is 3940; the code alone keeps the query silent
+        let rows = "lommelsebaan,001,hechtel eksel,3940,3940,11,,5.36712,51.12587,Lommelsebaan,Hechtel-Eksel\n\
+                    lommelsebaan,002,lommel,3920,3920,11,,5.30,51.22,Lommelsebaan,Lommel\n";
+        let mut idx = forward_postcode_index_for_country("postcode-after-house", rows, "be");
+        let tail = |extra: &[(&str, &str)]| {
+            let mut entries: Vec<(u8, String, String)> = vec![
+                (23, "enabled".into(), "1".into()),
+                (23, "regions".into(), "VAN".into()),
+                (23, "forms".into(), "comma".into()),
+                (23, "postal_digits".into(), "4".into()),
+                (23, "postal_split".into(), "4".into()),
+            ];
+            entries.extend(
+                extra
+                    .iter()
+                    .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned())),
+            );
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        idx.rules = tail(&[("postal_after_house", "1")]);
+        let hits = postcode_dropped_retry(&idx, "Lommelsebaan 11, 2940 Hechtel-Eksel", 1)
+            .expect("the commune answers");
+        assert_eq!(hits[0].commune, "Hechtel-Eksel");
+        assert!(hits[0].flags.contains(&"commune_exact"));
+        assert!(postcode_dropped_retry(&idx, "Lommelsebaan 11, 2940", 1).is_none());
+        assert!(postcode_dropped_retry(&idx, "Lommelsebaan 11, Hechtel-Eksel", 1).is_none());
+        // the parse reads the code: each of the two namesakes answers its own code
+        for (code, town) in [("3920", "Lommel"), ("3940", "Hechtel-Eksel")] {
+            let hits = idx.query(&format!("Lommelsebaan 11, {code}"), 1);
+            assert_eq!(hits[0].commune, town, "{code}");
+            assert!(hits[0].flags.contains(&"pc_exact"), "{code}");
+        }
+        // the cascade asks the retry
+        let hits = query_cascade_unmarked(&idx, None, "Lommelsebaan 11, 2940 Hechtel-Eksel", 1);
+        assert_eq!(
+            hits.first().map(|h| h.commune.as_str()),
+            Some("Hechtel-Eksel")
+        );
+        idx.rules = tail(&[]);
+        assert!(postcode_dropped_retry(&idx, "Lommelsebaan 11, 2940 Hechtel-Eksel", 1).is_none());
+    }
+
+    #[test]
+    fn a_short_fused_type_answers_as_its_written_out_line_does() {
+        // "Koosterstr. 51": a house where "Koosterstraat 51" is one; "Dorpsstr. 50, Hamont-Achel": the interpolation
+        // of the commune the line names (Belgium, 28.11.2026)
+        let mut rows = String::new();
+        rows.push_str("kerkstraat,003,gent,9000,9000,7,,3.72,51.05,Kerkstraat,Gent\n");
+        for n in [51, 53] {
+            rows.push_str(&format!(
+                "koosterstraat,001,alken,3570,3570,{n},,5.29,50.8{n},Koosterstraat,Alken\n"
+            ));
+        }
+        let mut idx = forward_postcode_index_for_country("fused-retry", &rows, "be");
+        let mut entries: Vec<(u8, String, String)> = vec![
+            (23, "enabled".into(), "1".into()),
+            (23, "regions".into(), "VLG".into()),
+            (23, "forms".into(), "comma postal_city".into()),
+            (23, "postal_digits".into(), "4".into()),
+            (
+                23,
+                "fused_type_suffixes".into(),
+                "str=straat ln=laan".into(),
+            ),
+        ];
+        idx.rules = crate::rules::from_section(&crate::rules::serialize_entries(&entries));
+        let retry =
+            |q: &str| fused_type_retry(&idx, q, 1).map(|h| (h[0].street.clone(), h[0].precision));
+        // a house, the line naming no place
+        assert_eq!(
+            retry("Koosterstr. 51"),
+            Some(("Koosterstraat".to_owned(), "house"))
+        );
+        // the line names a place the house is not in (the line as written answers the house, the place dropped): no
+        // answer, with or without the comma
+        assert_eq!(retry("Koosterstr. 51, Zwevegem"), None);
+        assert_eq!(retry("Koosterstr. 51 Zwevegem"), None);
+        // a street the expansion does not make exact
+        assert_eq!(retry("Koostersstr. 51"), None);
+        // the interpolation stands in the commune the line names, never on a line that names none
+        let mut range = forward_housenumber_index(
+            "fused-retry-range",
+            "dorpsstraat,002,hamont achel,3930,30,~,5.4900,51.2000,Dorpsstraat,Hamont-Achel\n\
+             dorpsstraat,002,hamont achel,3930,98,~,5.4918,51.2000,Dorpsstraat,Hamont-Achel\n",
+        );
+        range.rules = idx.rules;
+        let placed = fused_type_retry(&range, "Dorpsstr. 50, Hamont-Achel", 1)
+            .map(|h| (h[0].precision, h[0].flags.contains(&"commune_exact")));
+        assert_eq!(placed, Some(("interp", true)));
+        assert!(fused_type_retry(&range, "Dorpsstr. 50", 1).is_none());
+        entries.retain(|(_, k, _)| k != "fused_type_suffixes");
+        idx.rules = crate::rules::from_section(&crate::rules::serialize_entries(&entries));
+        assert!(fused_type_retry(&idx, "Koosterstr. 51", 1).is_none());
+    }
+
+    #[test]
     fn the_ending_of_an_ordinal_day_is_dropped_only_where_the_sheet_lists_it() {
         // "3-go Maja 30": the sheet keys the street "3 Maja"; read as written, house 3 of "Maja" (Poland, 14.11.2026)
         let mut rows = String::new();
@@ -31387,6 +32315,44 @@ krakow,002,krakow,98290,98-290,6,,18.5221,51.7234,Krąków,Krąków
             );
             crate::rules::from_section(&crate::rules::serialize_entries(&entries))
         };
+        idx.rules = tail(&[(
+            "fused_type_suffixes",
+            "stwg=steenweg str=straat ln=laan pl=plein",
+        )]);
+        let fused = |q: &str| expand_fused_type_suffixes(&idx, q);
+        assert_eq!(
+            fused("Kapelstr. 100, 9100 Sint-Niklaas").as_deref(),
+            Some("Kapelstraat 100, 9100 Sint-Niklaas")
+        );
+        assert_eq!(
+            fused("Battelsestwg. 139, 2800 Mechelen").as_deref(),
+            Some("Battelsesteenweg 139, 2800 Mechelen")
+        );
+        assert_eq!(
+            fused("Campingln 12, Gent").as_deref(),
+            Some("Campinglaan 12, Gent")
+        );
+        assert_eq!(
+            fused("Gemeentepl., 1 Melle").as_deref(),
+            Some("Gemeenteplein, 1 Melle")
+        );
+        // the full form, a short word, the short form alone and a word glued to digits are left as written
+        assert_eq!(fused("Kapelstraat 100"), None);
+        assert_eq!(fused("Dstr. 4"), None);
+        assert_eq!(fused("str. 4"), None);
+        assert_eq!(fused("Kapelstr.4"), None);
+        // the short form as a word of its own after a word of the name (Belgium, 28.11.2026)
+        assert_eq!(
+            fused("Grote stwg. 133, 9340 Oordegem").as_deref(),
+            Some("Grote steenweg 133, 9340 Oordegem")
+        );
+        assert_eq!(
+            fused("stwg. Op Brussel 162, 1780 Wemmel").as_deref(),
+            Some("steenweg Op Brussel 162, 1780 Wemmel")
+        );
+        assert_eq!(fused("stwg. 112, 9570 Lierde"), None);
+        idx.rules = tail(&[]);
+        assert_eq!(expand_fused_type_suffixes(&idx, "Kapelstr. 100"), None);
         idx.rules = tail(&[("ordinal_suffixes", "go ego tego")]);
         let drop = |q: &str| drop_ordinal_suffixes(&idx, q);
         assert_eq!(drop("3-go Maja 30").as_deref(), Some("3 Maja 30"));
@@ -31509,7 +32475,7 @@ krakow,002,krakow,98290,98-290,6,,18.5221,51.7234,Krąków,Krąków
         // "Lindenallee" is in Hannover and in Kassel; Augsburg is not on the sheet (Germany without Bavaria).
         // Forms (14.11.2026, plan K1/K9 step K9.1): a town off the sheet at the end -> weak, the house and its point
         // kept; a town on the sheet, no town, the right namesake town, a town confirmed by the postcode and a town off
-        // the sheet at the start (the answer dropped the start, ANSWERS §331) -> not weak.
+        // the sheet at the start (the answer dropped the start) -> not weak.
         let mut rows = String::new();
         for n in 1..=8 {
             rows.push_str(&format!(
@@ -31659,6 +32625,25 @@ krakow,002,krakow,98290,98-290,6,,18.5221,51.7234,Krąków,Krąków
             h.flags
         );
         assert!(h.flags.contains(&KNOWN_ELSEWHERE));
+        // a flat after the house is no part of it: "Antesa 2 m. 5" reaches the same known house on a sheet that marks
+        // flats (Belgium, 28.11.2026: "Brugmannplein 1 bus 2")
+        let flats: Vec<(u8, String, String)> = vec![
+            (23, "enabled".into(), "1".into()),
+            (23, "homonym_prominence".into(), "commune".into()),
+            (23, "flat_marks".into(), "m lok".into()),
+            (28, "jozefa antesa|midtown".into(), "2:3".into()),
+            (28, "jozefa antesa|smalltown".into(), "2:1".into()),
+            (28, "jozefa antesa|bigtown".into(), "4:1".into()),
+        ];
+        idx.rules = crate::rules::from_section(&crate::rules::serialize_entries(&flats));
+        let flat = top(&idx, "Antesa 2 m. 5");
+        assert_eq!(flat.commune, "Midtown", "{:?}", flat.flags);
+        assert!(flat.flags.contains(&KNOWN_ELSEWHERE));
+        idx.rules = rules(&[
+            ("jozefa antesa|midtown", "2:3"),
+            ("jozefa antesa|smalltown", "2:1"),
+            ("jozefa antesa|bigtown", "4:1"),
+        ]);
         assert_eq!(
             top(&idx, "Józefa Antesa 2, Bigtown").commune,
             "Bigtown",
@@ -32306,6 +33291,195 @@ krakow,002,krakow,98290,98-290,6,,18.5221,51.7234,Krąków,Krąków
             Some("3017"),
             "{nl:?}"
         );
+    }
+
+    /// A US-shaped sheet for `reread_for_a_house`: the type last, five-digit postcodes.
+    fn reread_sheet(name: &str, flag: bool) -> Index {
+        let mut idx = forward_postcode_index_for_country(
+            name,
+            "elm street,005,nicholasville,40356,40356,300,,-84.57,37.87,Elm Street,Nicholasville\n\
+             main street,006,lexington,40508,40508,1,,-84.49,38.04,Main Street,Lexington\n\
+             marklein avenue,001,north hills,91343,91343,9765,,-118.47,34.24,Marklein Avenue,North Hills\n\
+             noble avenue,001,north hills,91343,91343,9058,,-118.46,34.23,Noble Avenue,North Hills\n\
+             oak avenue,004,west memphis,72301,72301,10,,-90.17,35.13,Oak Avenue,West Memphis\n\
+             oak street,004,west memphis,72301,72301,10,,-90.18,35.14,Oak Street,West Memphis\n\
+             sherman way,003,van nuys,91405,91405,13506,,-118.44,34.20,Sherman Way,Van Nuys\n\
+             sherman way,003,van nuys,91405,91405,13941,,-118.45,34.20,Sherman Way,Van Nuys\n\
+             south 14th street,004,west memphis,72301,72301,433,,-90.19,35.15,South 14th Street,West Memphis\n\
+             spring street,002,los angeles,90012,90012,100,,-118.24,34.05,Spring Street,Los Angeles\n",
+            "xx",
+        );
+        let mut entries: Vec<(u8, String, String)> = [
+            ("enabled", "1"),
+            ("regions", "AR CA KY"),
+            ("forms", "comma region_postal"),
+            ("postal_digits", "5"),
+            ("postal_split", "5"),
+            ("postal_extension", "4"),
+        ]
+        .iter()
+        .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+        .collect();
+        if flag {
+            entries.push((23, "street_type_last".to_owned(), "1".to_owned()));
+        }
+        for word in ["street", "st", "avenue", "ave", "way"] {
+            entries.push((16, word.to_owned(), String::new()));
+        }
+        for (from, to) in [("ave", "avenue"), ("st", "street"), ("s", "south")] {
+            entries.push((24, from.to_owned(), to.to_owned()));
+            entries.push((24, to.to_owned(), from.to_owned()));
+        }
+        idx.rules = crate::rules::from_section(&crate::rules::serialize_entries(&entries));
+        idx
+    }
+
+    /// What the readings give a line the engine left with `hits`: the branch itself, not what the main path answers on a
+    /// sheet of ten houses.
+    fn reread_top(
+        idx: &Index,
+        q: &str,
+        hits: &[Hit],
+    ) -> Option<(&'static str, String, Option<String>, String, f32)> {
+        reread_for_a_house(idx, q, 1, hits)?
+            .into_iter()
+            .next()
+            .map(|h| {
+                (
+                    h.precision,
+                    h.street,
+                    h.housenumber,
+                    h.commune,
+                    h.confidence,
+                )
+            })
+    }
+
+    fn reread_left_with(precision: &'static str) -> Hit {
+        Hit {
+            lat: 34.0,
+            lon: -118.2,
+            precision,
+            score: 0.0,
+            confidence: 0.9,
+            street: String::new(),
+            housenumber: None,
+            commune: "Los Angeles".into(),
+            postcode: String::new(),
+            flags: Vec::new(),
+            region: None,
+            distance_m: None,
+        }
+    }
+
+    #[test]
+    fn a_line_without_a_house_is_read_by_its_postcode_without_its_flat_and_with_its_type() {
+        let idx = reread_sheet("reread-takes", true);
+        let is = |q: &str, street: &str, number: &str, commune: &str| {
+            let top = reread_top(&idx, q, &[]).unwrap_or_else(|| panic!("{q}: nothing"));
+            assert_eq!(
+                (top.0, top.1.as_str(), top.2.as_deref(), top.3.as_str()),
+                ("house", street, Some(number), commune),
+                "{q}: {top:?}"
+            );
+            top.4
+        };
+        // the postal town is a commune of the sheet and has no such street: the postcode names the place
+        let marklein = "9765 Marklein Ave, Los Angeles, CA 91343";
+        let c = is(marklein, "Marklein Avenue", "9765", "North Hills");
+        assert!(c <= REREAD_CONFIDENCE, "{c}");
+        // ... and so with a flat at the end of the street
+        is(
+            "9058 Noble Ave No 2, Los Angeles, CA 91343",
+            "Noble Avenue",
+            "9058",
+            "North Hills",
+        );
+        // the flat alone was in the way: the town stands, the confidence is the engine's own
+        let c = is(
+            "13941 Sherman Way 403, Van Nuys, CA 91405",
+            "Sherman Way",
+            "13941",
+            "Van Nuys",
+        );
+        assert!(c > REREAD_CONFIDENCE, "{c}");
+        // the type word is missing, with a postcode and without one
+        let c = is(
+            "433 S 14th, West Memphis, AR 72301",
+            "South 14th Street",
+            "433",
+            "West Memphis",
+        );
+        assert!(c <= REREAD_CONFIDENCE, "{c}");
+        is(
+            "433 S 14th, West Memphis, AR",
+            "South 14th Street",
+            "433",
+            "West Memphis",
+        );
+        // which answers are read again: a house and an interpolated number stand, the rest do not
+        for left in ["city", "street", "intersection", "near"] {
+            assert!(
+                reread_top(&idx, marklein, &[reread_left_with(left)]).is_some(),
+                "{left}"
+            );
+        }
+        for left in ["house", "interp"] {
+            assert_eq!(
+                reread_top(&idx, marklein, &[reread_left_with(left)]),
+                None,
+                "{left}"
+            );
+        }
+        let mut place = reread_left_with("street");
+        place.flags = vec!["poi_layer"];
+        assert_eq!(reread_top(&idx, marklein, &[place]), None);
+    }
+
+    #[test]
+    fn a_reading_that_cannot_be_checked_or_names_two_houses_is_not_taken() {
+        let idx = reread_sheet("reread-refuses", true);
+        let house = |q: &str| reread_top(&idx, q, &[]).map(|t| (t.1, t.3));
+        // two streets of the town differ by the type alone
+        assert_eq!(house("10 Oak, West Memphis, AR"), None);
+        assert_eq!(
+            house("10 Oak St 5, West Memphis, AR 72301"),
+            Some(("Oak Street".into(), "West Memphis".into()))
+        );
+        // another postcode, or none: the town has no such street
+        assert_eq!(house("9765 Marklein Ave, Los Angeles, CA 90012"), None);
+        assert_eq!(house("9765 Marklein Ave, Los Angeles, CA"), None);
+        // a house of the same street, and even of the town named, outside the postcode written
+        assert_eq!(house("13941 Sherman Way, Los Angeles, CA 91406"), None);
+        assert_eq!(house("433 S 14th, West Memphis, AR 72302"), None);
+        assert_eq!(house("300 Elm, Lexington, KY 40508"), None);
+        // no postcode: a house of another town than the one named
+        assert_eq!(house("13941 Sherman Way 403, Lexington, KY"), None);
+        assert_eq!(house("433 S 14th, Lexington, KY"), None);
+        assert_eq!(house("13941 Sherman Way 403, Nowhere"), None);
+        assert_eq!(house("9765 Marklein Ave 4, Pleasant Corner"), None);
+        // a number the street does not have is a neighbour, not a house
+        assert_eq!(house("9999 Marklein Ave, Los Angeles, CA 91343"), None);
+        // a line of another form
+        assert_eq!(house("Marklein Ave 9765, Los Angeles, CA 91343"), None);
+    }
+
+    #[test]
+    fn the_readings_are_for_a_sheet_whose_type_stands_last_and_whose_postcode_has_five_digits() {
+        assert!(rereads(&reread_sheet("reread-us", true)));
+        let off = reread_sheet("reread-off", false);
+        assert!(!rereads(&off));
+        assert_eq!(
+            reread_top(&off, "9765 Marklein Ave, Los Angeles, CA 91343", &[]),
+            None
+        );
+        let mut four = reread_sheet("reread-four", true);
+        four.rules = crate::rules::from_section(&crate::rules::serialize_entries(&[
+            (23, "enabled".to_owned(), "1".to_owned()),
+            (23, "street_type_last".to_owned(), "1".to_owned()),
+            (23, "postal_digits".to_owned(), "4".to_owned()),
+        ]));
+        assert!(!rereads(&four));
     }
 
     #[test]
@@ -33129,7 +34303,7 @@ krakow,002,krakow,98290,98-290,6,,18.5221,51.7234,Krąków,Krąków
         assert_ne!(hits[0].precision, "house");
     }
 
-    /// ANSWERS §303: without `house_spans` a digit suffix is a fraction house («36/1» in Baden-Württemberg)
+    /// Without `house_spans` a digit suffix is a fraction house («36/1» in Baden-Württemberg)
     /// and is shown with a slash, never glued («361» names another house); a letter suffix stays glued.
     /// Mutations: glue the digit suffix again; a hyphen without the key; the slash also for a letter.
     #[test]
@@ -33696,7 +34870,7 @@ krakow,002,krakow,98290,98-290,6,,18.5221,51.7234,Krąków,Krąków
 
     #[test]
     fn glued_word_variants_split_one_name_word_and_join_two() {
-        let v = glued_word_variants("camphill road");
+        let v = glued_word_variants_with("camphill road", false);
         assert!(v.contains(&"camp hill road".to_owned()));
         assert!(
             !v.contains(&"ca mphill road".to_owned()),
@@ -33706,17 +34880,35 @@ krakow,002,krakow,98290,98-290,6,,18.5221,51.7234,Krąków,Krąków
             !v.iter().any(|x| x.starts_with("camphill ro")),
             "the street type stays whole"
         );
-        let j = glued_word_variants("bald hill road");
+        let j = glued_word_variants_with("bald hill road", false);
         assert!(j.contains(&"baldhill road".to_owned()));
         assert!(
             !j.contains(&"bald hillroad".to_owned()),
             "the type is never glued on"
         );
-        assert!(glued_word_variants("road").is_empty());
+        assert!(glued_word_variants_with("road", false).is_empty());
         assert!(
-            glued_word_variants("12abcd road").is_empty(),
+            glued_word_variants_with("12abcd road", false).is_empty(),
             "digits are no name word"
         );
+        // Belgium: the type is written into the name, so "fused" joins the last word too
+        let f = glued_word_variants_with("stations plein", true);
+        assert!(f.contains(&"stationsplein".to_owned()));
+        assert!(!glued_word_variants_with("stations plein", false)
+            .contains(&"stationsplein".to_owned()));
+        let mode = |v: Option<&str>| {
+            let mut cfg = std::collections::HashMap::new();
+            if let Some(v) = v {
+                cfg.insert("glued_street_words".to_owned(), v.to_owned());
+            }
+            glued_words_mode(&cfg)
+        };
+        assert_eq!(mode(Some("fused")), (true, true));
+        assert_eq!(mode(Some("1")), (true, false));
+        assert_eq!(mode(None), (false, false));
+        assert_eq!(mode(Some("0")), (false, false));
+        assert!(glued_word_variants_with("oude oostendse steenweg", true)
+            .contains(&"oude oostendsesteenweg".to_owned()));
     }
 
     #[test]

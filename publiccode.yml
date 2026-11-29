@@ -1,0 +1,64 @@
+# publiccode.yml for the Developers Italia catalogue (standard v0.8.0). No countries, version or quality numbers here:
+# they change with every release; the list of countries is on https://gridpin.dev.
+publiccodeYmlVersion: "0"
+
+name: GridPin
+url: "https://github.com/gridpin/gridpin"
+landingURL: "https://gridpin.dev"
+
+platforms:
+  - linux
+  - mac
+  - windows
+
+categories:
+  - geographic-information-systems
+
+developmentStatus: beta
+softwareType: library
+
+description:
+  en:
+    shortDescription: >-
+      Offline geocoder: street addresses to coordinates and back from one local
+      file per country, with no server and no API key.
+    longDescription: |
+      GridPin turns street addresses into map coordinates and coordinates back
+      into addresses without sending them anywhere. Each country is a single
+      file that is downloaded once; the engine opens it and answers on the same
+      machine, so the addresses being processed never leave the organisation's
+      own network, there is no per-request bill and no rate limit.
+
+      Country files are built from open address data (Overture Maps and
+      national address registers) and are published with their licences. The
+      list of available countries is on https://gridpin.dev.
+
+      GridPin can be used from Python, from the command line, as an HTTP
+      server on the local network, from DuckDB with a community extension, and
+      by AI assistants through an MCP server. A row that the file cannot place
+      is returned empty or marked as uncertain rather than guessed.
+
+      What it does not do: it does not draw maps, does not compute routes, and
+      does not cover countries for which no file is published.
+    documentation: "https://gridpin.dev/docs"
+    features:
+      - Forward geocoding of street addresses to coordinates
+      - Reverse geocoding of coordinates to the nearest address
+      - Works without internet access once a country file is downloaded
+      - Batch processing of CSV and other tabular files
+      - Local HTTP server for other applications on the same network
+      - Each answer states its precision (house, street, town) and a confidence value
+
+legal:
+  license: Apache-2.0
+
+maintenance:
+  type: internal
+  contacts:
+    - name: GridPin maintainers
+      email: contact@gridpin.dev
+
+localisation:
+  localisationReady: false
+  availableLanguages:
+    - en

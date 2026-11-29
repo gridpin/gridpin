@@ -10,16 +10,17 @@ const BIN: &str = env!("CARGO_BIN_EXE_gridpin");
 const HDR: &str = "nom_voie_norm,code_insee,nom_commune_norm,code_postal,numero,rep,lon,lat,nom_voie,nom_commune\n";
 
 fn sheet(name: &str) -> (Scratch, PathBuf) {
+    sheet_of(
+        name,
+        "rue a,001,ville,10000,1,,7.420,43.730,Rue A,Ville\nrue a,001,ville,10000,3,,7.421,43.731,Rue A,Ville\n\
+         rue b,001,ville,10000,1,,7.425,43.735,Rue B,Ville\n",
+    )
+}
+
+fn sheet_of(name: &str, rows: &str) -> (Scratch, PathBuf) {
     let dir = Scratch::dir(&format!("compare-{name}"));
     let csv = dir.join("in.csv");
-    std::fs::write(
-        &csv,
-        format!(
-            "{HDR}rue a,001,ville,10000,1,,7.420,43.730,Rue A,Ville\nrue a,001,ville,10000,3,,7.421,43.731,Rue A,Ville\n\
-             rue b,001,ville,10000,1,,7.425,43.735,Rue B,Ville\n"
-        ),
-    )
-    .unwrap();
+    std::fs::write(&csv, format!("{HDR}{rows}")).unwrap();
     let man = dir.join("m.json");
     std::fs::write(
         &man,
@@ -85,6 +86,46 @@ fn same_prints_the_shared_level() {
         (none["level"].as_str(), none["text"].as_str()),
         (Some("unknown"), Some("different_text"))
     );
+}
+
+#[test]
+fn two_lines_without_a_town_are_one_house_only_on_a_sheet_of_one_town() {
+    let (_dir, one) = sheet("one-town");
+    let s = one.to_str().unwrap();
+    let same = json(&["same", s, "rue a 1", "Rue A, 1"]);
+    assert_eq!(
+        (same["level"].as_str(), same["a"]["place"].as_bool()),
+        (Some("house"), Some(true))
+    );
+    let (_dir, two) = sheet_of(
+        "two-towns",
+        "rue a,001,ville,10000,1,,7.420,43.730,Rue A,Ville\nrue a,002,bourg,20000,1,,7.500,43.800,Rue A,Bourg\n",
+    );
+    let s = two.to_str().unwrap();
+    let same = json(&["same", s, "rue a 1", "Rue A, 1"]);
+    assert_eq!(same["level"], "unknown");
+    assert_eq!(same["text"], "same_text");
+    assert_eq!(same["a"]["place"], false);
+    assert!(same["reason"]
+        .as_str()
+        .unwrap()
+        .contains("names no town or postcode"));
+    // one side with the town confirms nothing about the other
+    assert_eq!(
+        json(&["same", s, "rue a 1", "Rue A 1, Ville"])["level"],
+        "unknown"
+    );
+    // the town or the postcode is enough
+    assert_eq!(
+        json(&["same", s, "rue a 1 bourg", "Rue A 1, 20000"])["level"],
+        "house"
+    );
+    assert_eq!(
+        json(&["same", s, "rue a 1 bourg", "Rue A 1, 10000"])["level"],
+        "different"
+    );
+    // a line without an answer says nothing of a place
+    assert!(json(&["parse", s, "zzzz qqqq"]).get("place").is_none());
 }
 
 #[test]
@@ -248,6 +289,16 @@ fn an_exonym_names_the_local_town_only_when_the_sheet_has_no_town_of_that_name()
         json(&["query", only.to_str().unwrap(), q])["commune"],
         "Zaragoza"
     );
+    // a query that is only the exonym names the local town too ("Brussels", Belgium, 28.11.2026), and only where
+    // the sheet has no town of that name
+    assert_eq!(
+        json(&["query", only.to_str().unwrap(), "Saragossa"])["commune"],
+        "Zaragoza"
+    );
+    assert_eq!(
+        json(&["query", both.to_str().unwrap(), "Saragossa"])["commune"],
+        "Saragossa"
+    );
 }
 
 /// Revision 0.9.0,(E1): "majorca → palma" put every address of the island in Palma ("Carrer de sa Lluna 5,
@@ -353,7 +404,7 @@ fn a_sheet_from_bytes_answers_as_the_same_sheet_from_its_file() {
 
 #[test]
 fn exists_counts_a_district_house_for_the_city_the_sheet_records_by_districts() {
-    // ANSWERS §284 p.5: "Berlin" holds a handful of houses, its district Mitte thousands; the house of the district,
+    // "Berlin" holds a handful of houses, its district Mitte thousands; the house of the district,
     // 5 km from the city's point, is in the city named. Next to it, a town of its own stays wrong_city (test above).
     let dir = Scratch::dir("exists-districts");
     let csv = dir.join("in.csv");
@@ -408,7 +459,7 @@ fn exists_counts_a_district_house_for_the_city_the_sheet_records_by_districts() 
 
 #[test]
 fn exists_does_not_confirm_a_house_when_the_named_town_is_not_on_the_sheet() {
-    // "Sparkassenstraße 5, 80331 München" on a sheet without Bavaria answered a house 500 km away (ANSWERS §308)
+    // "Sparkassenstraße 5, 80331 München" on a sheet without Bavaria answered a house 500 km away
     let (_dir, bin) = sheet("exists-unknown-town");
     let s = bin.to_str().unwrap();
     let v = json(&["exists", s, "rue a 1, lointainville"]);
@@ -485,7 +536,7 @@ fn exists_reads_the_town_in_the_forms_people_write_it() {
             v["reason"].as_str().unwrap()
         )
     };
-    // a district 5 km from the city: in the city (ANSWERS §284 p.5)
+    // a district 5 km from the city: in the city
     assert_eq!(e("rue du quartier 1, grande ville"), "yes house_found");
     // a bigger commune 21 km away is not a district of it: the engine's own test reaches 25 km
     assert_eq!(e("rue voisine 1, grande ville"), "no wrong_city");

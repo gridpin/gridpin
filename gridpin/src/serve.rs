@@ -59,6 +59,8 @@ pub struct Engine {
     /// `--ids`: answers of the Nominatim and Photon paths carry `osm_type`/`osm_id`, a number made from the answer
     /// (`locator.rs`), for clients that will not take an answer without one
     pub ids: bool,
+    /// `--no-weak`: a forward answer the engine itself does not stand behind is not given (`firm`)
+    pub no_weak: bool,
     /// `--postcode-layer`: full postcodes to streets (Brazil's eight-digit CEP), asked when a query is only a code
     pub postcodes: Option<crate::postcode_layer::PostcodeLayer>,
 }
@@ -167,7 +169,7 @@ impl Engine {
     /// country words close the query ("…, Monaco"), else the one the shared table of country names finds at the end,
     /// else the main sheet (the first allowed one when `asked` leaves the main sheet out). Another country's sheet
     /// never answers a query that names neither its country nor one of its regions: four Kosovo rows of the Serbian
-    /// set, silent on the Serbian sheet, got a far answer from the Dutch one when every sheet was asked (ANSWERS §279).
+    /// set, silent on the Serbian sheet, got a far answer from the Dutch one when every sheet was asked.
     pub fn pick(&self, q: &str, asked: &[String]) -> Pick<'_> {
         let all = self.picks();
         let allowed: Vec<Pick> = all
@@ -292,6 +294,7 @@ impl Engine {
             aliases: None,
             others: Vec::new(),
             ids: false,
+            no_weak: false,
             postcodes: None,
             addr,
             poi,
@@ -306,6 +309,8 @@ pub struct Counters {
     pub panics: AtomicU64,
     /// false until the start-up warming (`warm`) is done; answers are correct either way, only slower
     pub ready: std::sync::atomic::AtomicBool,
+    /// requests read and not yet answered; a stop on a signal waits for them (`drain`)
+    pub busy: AtomicU64,
 }
 
 pub struct Request {
@@ -341,7 +346,7 @@ pub const REQUIRE_KEY_ENV: &str = "GRIDPIN_REQUIRE_KEY";
 /// The Google-compatible path, whose clients pass the key only as `key=` in the address, as Google's own API takes it.
 const GOOGLE_PATH: &str = "/maps/api/geocode/json";
 
-/// One shared key for a server on the open internet (ANSWERS §359): every request but `/health` carries
+/// One shared key for a server on the open internet: every request but `/health` carries
 /// `Authorization: Bearer <key>` (on the Google-compatible path also `key=`), otherwise 401 and the engine does not see
 /// it. It counts nothing, limits nothing and logs nothing: several keys, daily limits and a log are `gridpin-pro serve`.
 pub struct KeyGate {
@@ -509,8 +514,23 @@ fn parse_query(raw: &str) -> Option<Vec<(String, String)>> {
         .collect()
 }
 
+/// The first byte of a TLS connection (a handshake record). No HTTP request starts with it.
+const TLS_HANDSHAKE: u8 = 0x16;
+
+/// The answer to a client that starts TLS, and the line of the log (`handle`).
+const NO_TLS: &str =
+    "this server speaks http, not https: use an http:// address, or put a TLS proxy in front";
+
 /// Read one request. `Err((status, message))` is answered as is and the connection closed.
 pub fn read_request(reader: &mut impl BufRead) -> std::result::Result<Request, (u16, String)> {
+    // a TLS hello holds no line end: without this check the read below waits out its timeout (10 s), and a client that
+    // retries waits minutes for a mistake of the scheme (24.11.2026: 205 s for one address)
+    if reader
+        .fill_buf()
+        .is_ok_and(|b| b.first() == Some(&TLS_HANDSHAKE))
+    {
+        return Err((400, NO_TLS.into()));
+    }
     let mut head = Vec::new();
     loop {
         let mut line = Vec::new();
@@ -690,6 +710,21 @@ pub(crate) fn guarded<T>(counters: &Counters, empty: T, f: impl FnOnce() -> T) -
     })
 }
 
+/// With `--no-weak`: no answer when the best one is weak or the nearest door (its number is a neighbour's, not the one
+/// asked), as if the address were not found; otherwise the answers without such ones. A runner-up never takes the place
+/// of a refused best answer: the engine put it lower. For clients that read no confidence: `ftm-geocode` took "15
+/// Avenue d'Ostende" for "9999 Avenue d'Ostende" (24.11.2026).
+fn firm(no_weak: bool, mut hits: Vec<Hit>) -> Vec<Hit> {
+    let refused = |h: &Hit| query::hit_is_weak(h) || h.precision == "near";
+    if no_weak {
+        if hits.first().is_some_and(refused) {
+            hits.clear();
+        }
+        hits.retain(|h| !refused(h));
+    }
+    hits
+}
+
 /// The answers to one line and the sheet that gave them. The sheet is chosen by the line the engine reads (an alias
 /// is read as its address) among the countries `asked` allows; on a server of several sheets the hits carry
 /// `country_<cc>`. The choice travels with the call, never in a thread-local: `POST /v1/geocode` answers on the rayon
@@ -718,6 +753,7 @@ pub(crate) fn geocode<'a>(
         hits
     })
     .0;
+    let hits = firm(engine.no_weak, hits);
     (hits, chosen.unwrap_or_else(|| engine.pick(q, asked)))
 }
 
@@ -743,7 +779,7 @@ pub(crate) fn geocode_near<'a>(
             .for_each(|h| h.flags.push(aliases::ALIAS_FLAG));
     }
     p.mark(&mut hits);
-    Ok((hits, p))
+    Ok((firm(engine.no_weak, hits), p))
 }
 
 /// The hits of the native API: as they are, and with `alias_name` when the query was a name.
@@ -1600,7 +1636,7 @@ fn v1_geocode_many(
                         )
                     });
                     p.mark(&mut hits);
-                    (hits, p)
+                    (firm(engine.no_weak, hits), p)
                 }
             })
             .collect()
@@ -1890,6 +1926,8 @@ fn handle(engine: &Engine, counters: &Counters, gate: &dyn Gate, stream: TcpStre
     let t0 = std::time::Instant::now();
     let (resp, asked) = match read_request(&mut reader) {
         Ok(req) => {
+            counters.busy.fetch_add(1, Ordering::AcqRel);
+            let _done = Busy(&counters.busy);
             let resp = gate
                 .before(&req)
                 .unwrap_or_else(|| route(engine, counters, &req));
@@ -1901,7 +1939,12 @@ fn handle(engine: &Engine, counters: &Counters, gate: &dyn Gate, stream: TcpStre
                 .map(|(_, value)| value.clone());
             (resp, asked)
         }
-        Err((status, message)) => (Response::error(status, &message), None),
+        Err((status, message)) => {
+            if message == NO_TLS {
+                eprintln!("a client asked for https: {NO_TLS}");
+            }
+            (Response::error(status, &message), None)
+        }
     };
     let mut out = stream;
     let _ = write_response_allowing(&mut out, &resp, asked.as_deref());
@@ -1937,6 +1980,91 @@ fn warm(
     })
 }
 
+/// Counts one request as answered when dropped, whatever the answer was.
+struct Busy<'a>(&'a AtomicU64);
+
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// How long a stop on a signal waits for the requests already read. Idle, the server stops at once; the wait is for
+/// a request in flight, and a batch of thousands of lines takes seconds. Kubernetes gives a pod 30 s after SIGTERM and
+/// takes it out of its service first, so 25 s lets such a request end; under `docker stop` (10 s) the container is
+/// killed at 10 s, as a server without the wait would be (29.11.2026: 5 s cut a batch of 2 000 lines of Belgium).
+const STOP_WAIT: Duration = Duration::from_secs(25);
+
+/// Wait until no request is being answered, or `limit` has passed; true when none is left.
+fn drain(counters: &Counters, limit: Duration) -> bool {
+    let t0 = std::time::Instant::now();
+    loop {
+        if counters.busy.load(Ordering::Acquire) == 0 {
+            return true;
+        }
+        if t0.elapsed() >= limit {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Stop on SIGTERM and SIGINT. In a container the server is process 1, and the kernel delivers no signal to
+/// process 1 that has no handler of its own: `docker stop` and Kubernetes then wait their grace period (30 s)
+/// and kill it. The handler only sets a flag; `stop_on_signal` watches it, lets the requests already read
+/// finish (`STOP_WAIT` at most) and exits with 0. A second signal exits at once. The server keeps no state,
+/// so nothing is lost either way.
+#[cfg(unix)]
+mod signals {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    const SIGINT: i32 = 2;
+    const SIGTERM: i32 = 15;
+
+    extern "C" {
+        fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
+        fn _exit(status: i32) -> !;
+    }
+
+    extern "C" fn on_signal(_: i32) {
+        if ASKED.swap(true, Ordering::SeqCst) {
+            // async-signal-safe, unlike std::process::exit
+            unsafe { _exit(1) }
+        }
+    }
+
+    pub fn install() {
+        unsafe {
+            signal(SIGTERM, on_signal);
+            signal(SIGINT, on_signal);
+        }
+    }
+
+    pub fn asked() -> bool {
+        ASKED.load(Ordering::SeqCst)
+    }
+}
+
+#[cfg(unix)]
+fn stop_on_signal(counters: Arc<Counters>) {
+    signals::install();
+    std::thread::spawn(move || {
+        while !signals::asked() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let all = drain(&counters, STOP_WAIT);
+        eprintln!(
+            "stopping on a signal{}",
+            if all { "" } else { ", requests still running" }
+        );
+        std::process::exit(0);
+    });
+}
+
+#[cfg(not(unix))]
+fn stop_on_signal(_: Arc<Counters>) {}
+
 /// Bind, print `listening on http://HOST:PORT` (the first line of stdout, which tests and containers read)
 /// and serve until the process is stopped. `threads` connections are handled at once.
 pub fn run(
@@ -1971,6 +2099,7 @@ pub fn run_gated(
     let engine = Arc::new(engine);
     let counters = Arc::new(Counters::default());
     warm(Arc::clone(&engine), sheet, Arc::clone(&counters));
+    stop_on_signal(Arc::clone(&counters));
     let mut workers = Vec::new();
     for _ in 0..threads.max(1) {
         let listener = listener.try_clone()?;
@@ -2021,6 +2150,69 @@ pub fn probe(url: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stop_waits_for_the_request_in_hand_and_no_longer_than_its_limit() {
+        let counters = Arc::new(Counters::default());
+        assert!(
+            drain(&counters, Duration::ZERO),
+            "nothing running: stop at once"
+        );
+        counters.busy.store(1, Ordering::Release);
+        let t0 = std::time::Instant::now();
+        assert!(
+            !drain(&counters, Duration::from_millis(150)),
+            "a running request is waited for"
+        );
+        assert!(t0.elapsed() >= Duration::from_millis(150));
+        let c = Arc::clone(&counters);
+        let done = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            drop(Busy(&c.busy));
+        });
+        assert!(
+            drain(&counters, Duration::from_secs(5)),
+            "the stop goes on once it is answered"
+        );
+        done.join().unwrap();
+    }
+
+    #[test]
+    fn no_weak_refuses_by_the_best_answer_and_drops_doubtful_runners_up() {
+        let hit = |precision: &'static str, confidence: f32| Hit {
+            lat: 0.0,
+            lon: 0.0,
+            precision,
+            score: 0.0,
+            confidence,
+            street: "Main St".into(),
+            housenumber: None,
+            commune: "Ames".into(),
+            postcode: String::new(),
+            flags: vec!["street_exact"],
+            region: None,
+            distance_m: None,
+        };
+        let kinds = |hits: Vec<Hit>| -> Vec<&str> { hits.iter().map(|h| h.precision).collect() };
+        // a house the engine put below a neighbour's door, or below a weak street, is not an answer
+        for best in [hit("near", 0.9), hit("street", 0.1), hit("city", 0.9)] {
+            assert!(firm(true, vec![best, hit("house", 0.9)]).is_empty());
+        }
+        let list = || {
+            vec![
+                hit("house", 0.9),
+                hit("near", 0.8),
+                hit("city", 0.7),
+                hit("interp", 0.6),
+            ]
+        };
+        assert_eq!(kinds(firm(true, list())), ["house", "interp"]);
+        assert_eq!(
+            kinds(firm(false, list())),
+            ["house", "near", "city", "interp"]
+        );
+        assert!(firm(true, Vec::new()).is_empty());
+    }
 
     #[test]
     fn a_batch_entry_is_a_line_or_fields_with_the_names_of_batch_jsonl() {

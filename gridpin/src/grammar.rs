@@ -13,7 +13,7 @@ pub const SCHEMA_ID: &str = "https://gridpin.dev/address-grammar.schema.json";
 
 /// The grammar the rules of `idx` declare. `sheet` is the name written in `source.sheet`.
 pub fn declared(idx: &Index, sheet: &str) -> Result<Value> {
-    // the sheet's identity copied into the output, as the provenance card copies it: not a branch (ANSWERS §60)
+    // the sheet's identity copied into the output, as the provenance card copies it: not a branch
     let meta = |k: &str| {
         idx.meta()
             .iter()

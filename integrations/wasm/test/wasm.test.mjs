@@ -105,7 +105,7 @@ test("WebMCP: no API means nothing registered, and no sheet means no tools", { s
 });
 
 // Plan T4.2: the suggestions of the engine in the page equal the server's /v1/suggest on the same sheet, field by
-// field. The server is a child process killed in `finally`, whatever the test does (PRINCIPLES 4.4).
+// field. The server is a child process killed in `finally`, whatever the test does.
 test("suggest in WebAssembly equals the server's /v1/suggest", { skip: !(ready && existsSync(CLI)) && "run ./build.sh, make mc and build the CLI", timeout: 60_000 }, async () => {
   const { spawn } = await import("node:child_process");
   const gp = await GridPin.load(readFileSync(WASM), readFileSync(SHEET));

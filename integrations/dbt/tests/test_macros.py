@@ -6,7 +6,7 @@ import pytest
 MACROS = (Path(__file__).resolve().parents[1] / "macros" / "gridpin.sql").read_text()
 
 
-MODEL = (Path(__file__).resolve().parents[1] / "models" / "example_geocoded.sql").read_text()
+MODEL = (Path(__file__).resolve().parents[1] / "examples" / "example_geocoded.sql").read_text()
 
 
 def _package(target):
@@ -89,3 +89,12 @@ def test_the_column_macros_call_the_geocoder_through_the_package_name():
         body = re.search(r"{% macro " + name + r"\(column\) -%}(.*?){%- endmacro %}", MACROS, re.S).group(1)
         calls = re.findall(r"(\w+\.)?gridpin_geocode\(", body)
         assert calls and all(c == "gridpin." for c in calls), (name, calls)
+
+
+def test_the_package_builds_no_model_in_the_project_that_installs_it():
+    """dbt builds every model of an installed package: one that refs `customers` breaks a project without it (dbt 1.12.7,
+    27.11.2026: "depends on a node named 'customers' which was not found")."""
+    root = Path(__file__).resolve().parents[1]
+    yaml = pytest.importorskip("yaml")
+    paths = yaml.safe_load((root / "dbt_project.yml").read_text()).get("model-paths", ["models"])
+    assert not [p for p in paths if list((root / p).rglob("*.sql"))]

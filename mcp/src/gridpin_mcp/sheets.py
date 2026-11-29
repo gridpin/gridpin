@@ -21,10 +21,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
-RELEASE = "v0.10.0"
+RELEASE = "v0.11.0"
 BASE_URL = "https://dl.gridpin.dev"
 # SHA-256 of sheets-receipt.json for RELEASE; the pins below are taken from that file.
-RECEIPT_SHA256 = "0f7ee39d71c45043a3528e70315cbf3b6b54b15f009c3779d80906114f8411cd"
+RECEIPT_SHA256 = "aef6c57dc5d05b9f87295978d9269650561c32c12b553dd576c88637f7f80a30"
 
 CHUNK = 1 << 20
 # Free space required beyond the sheet itself, so a download never fills the disk.
@@ -73,6 +73,8 @@ SHEETS = {
               "c9e1f914ea2f627257ede5b221eb106b3173e12f6a549ce2312ecf40d74c76f7"),
         Sheet("nz", "New Zealand", "new-zealand.bin", 28970578,
               "d1918f73bba4d6f365d25e0abef7c9f3e7efba848d38c14a52c32696f1a1e2af"),
+        Sheet("be", "Belgium", "belgium.bin", 62069503,
+              "5457fa289ee9d0918ba7786ca635db3123e0be2290d1f83aa35cdf57d3e7bab5"),
     )
 }
 

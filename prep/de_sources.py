@@ -54,7 +54,7 @@ DE_TRANSFORMATIONS = transformations(DE_RELEASE)
 
 
 def paid_release() -> str | None:
-    """The release of a paid rebuild (ANSWERS §264, §301): GRIDPIN_PAID_RELEASE, the same switch prep/overture.py
+    """The release of a paid rebuild: GRIDPIN_PAID_RELEASE, the same switch prep/overture.py
     reads. Germany is built by the general adapter on it; the pinned counts of DE_RELEASE do not apply to it."""
     value = os.environ.get("GRIDPIN_PAID_RELEASE", "").strip()
     return value if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.\d+", value) else None
@@ -216,7 +216,7 @@ if set(_OVERTURE_DATASET_ROOTS) != DE_EXPECTED_LAND_CODES:
 
 # The same 15 sources under the names Overture gives them from 2026-10-21.0 on (counted on S3 10.11.2026: one dataset
 # per Land, the licence field filled and equal to the catalog's licence for every Land, no Bavarian row). A paid rebuild
-# on a later release reads these; a renamed or new dataset fails closed with its name (ANSWERS §301).
+# on a later release reads these; a renamed or new dataset fails closed with its name.
 _OVERTURE_DATASET_ROOTS_RENAMED = {
     code: ("de/berlin" if code == "DE-BE" else f"de/{code.removeprefix('DE-').lower()}/statewide")
     for code in _OVERTURE_DATASET_ROOTS
@@ -509,7 +509,7 @@ def stats_witness_problems(stats: object, release: str) -> list[str]:
         problems.append("DE stats source_catalog_sha256 differs from canonical value")
     # The pinned counts belong to the one audited scan of DE_RELEASE. A paid rebuild on a newer release keeps every
     # other check: 15 Länder present, each row joined to its Land's catalogued dataset root and licence, and a source
-    # outside the catalog (Bavaria included, should it appear) stops the build for a licence review (ANSWERS §301).
+    # outside the catalog (Bavaria included, should it appear) stops the build for a licence review.
     pinned = release == DE_RELEASE
     catalog = stats.get("source_catalog")
     catalog_issues = catalog_problems(catalog, release)
@@ -543,7 +543,7 @@ def stats_witness_problems(stats: object, release: str) -> list[str]:
         if counts.get(DE_BAVARIA_CODE) != 0:
             problems.append(
                 f"DE-BY/Bavaria observed row count must be zero, got {counts.get(DE_BAVARIA_CODE)}: a source outside "
-                "the catalog; read its licence at the primary source and add it to the catalog (ANSWERS §301)")
+                "the catalog; read its licence at the primary source and add it to the catalog")
         if isinstance(rows_src, int) and sum(counts.values()) != rows_src:
             problems.append("DE observed Land counts do not sum to rows_src")
     if stats.get("observed_land_codes") != sorted(DE_EXPECTED_LAND_CODES):
@@ -633,7 +633,7 @@ def stats_witness_problems(stats: object, release: str) -> list[str]:
                 problems.append(
                     f"DE observed source item #{number} dataset root does not match {code}: "
                     f"{dataset!r} ({item.get('land_raw')!r}, licence {item.get('license')!r}, {item.get('rows')} rows) "
-                    "is not in the catalog; read its licence before it enters a sheet (ANSWERS §301)"
+                    "is not in the catalog; read its licence before it enters a sheet"
                 )
             license_name = item.get("license")
             license_state = item.get("license_state")

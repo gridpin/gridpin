@@ -124,7 +124,7 @@ fn named_country(q: &str) -> Option<String> {
         .find_map(|s| crate::country_names::code_of(s))
 }
 
-/// The sheet's country through the one read the owner allowed (ANSWERS §278): the postal layout of the sheet.
+/// The sheet's country through the one read the owner allowed: the postal layout of the sheet.
 pub fn sheet_country(idx: &Index) -> Option<String> {
     let layout = crate::extras::postal_layout_of(crate::extras::SHEET_LAYOUT, idx);
     (layout != "default").then(|| layout.to_ascii_uppercase())
@@ -211,7 +211,7 @@ fn written_town(idx: &Index, q: &str) -> Option<(String, Option<String>)> {
                 .split_whitespace()
                 .partition(|w| w.chars().any(|c| c.is_ascii_digit()));
             let name = name.join(" ");
-            // "MN 55082": a state code is not a town, whatever commune it spells the start of (ANSWERS §308)
+            // "MN 55082": a state code is not a town, whatever commune it spells the start of
             if name.chars().filter(|c| c.is_alphabetic()).count() <= 2 {
                 return None;
             }
@@ -466,7 +466,7 @@ pub fn build(idx: &Index, q: &str, h: Option<&Hit>) -> Outcome {
     let city_known =
         matches!(v.city, "confirmed" | "corrected" | "inferred") && !h.commune.is_empty();
     // structured only for a house the sheet confirms as written (`exists` yes): a house between known ones, another
-    // postcode, a town the sheet does not know or a doubtful answer stay hybrid (ANSWERS §308)
+    // postcode, a town the sheet does not know or a doubtful answer stay hybrid
     let house = exists.exists == "yes"
         && h.precision == "house"
         && matches!(v.street, "confirmed" | "corrected")

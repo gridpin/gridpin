@@ -1,0 +1,160 @@
+[
+  {
+    "id": "gp0tab0000000001",
+    "type": "tab",
+    "label": "GridPin: offline geocoding",
+    "disabled": false,
+    "info": ""
+  },
+  {
+    "id": "gp0comment000001",
+    "type": "comment",
+    "z": "gp0tab0000000001",
+    "name": "Start the server first: gridpin serve \"$(gridpin sheets fetch fr)\"",
+    "info": "Or: docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/gridpin/gridpin:fr\n\nThe addresses here are French. Change them for your country file.",
+    "x": 330,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "gp0inj0000000001",
+    "type": "inject",
+    "z": "gp0tab0000000001",
+    "name": "one address",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "20 rue de Rivoli, 75004 Paris",
+    "payloadType": "str",
+    "x": 200,
+    "y": 140,
+    "wires": [
+      [
+        "gp0node000000001"
+      ]
+    ]
+  },
+  {
+    "id": "gp0inj0000000002",
+    "type": "inject",
+    "z": "gp0tab0000000001",
+    "name": "a list of addresses",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "[\"20 rue de Rivoli, 75004 Paris\", \"1 place Bellecour, 69002 Lyon\"]",
+    "payloadType": "json",
+    "x": 200,
+    "y": 200,
+    "wires": [
+      [
+        "gp0node000000001"
+      ]
+    ]
+  },
+  {
+    "id": "gp0inj0000000003",
+    "type": "inject",
+    "z": "gp0tab0000000001",
+    "name": "a point",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"lat\": 48.8556, \"lon\": 2.3588}",
+    "payloadType": "json",
+    "x": 200,
+    "y": 260,
+    "wires": [
+      [
+        "gp0node000000001"
+      ]
+    ]
+  },
+  {
+    "id": "gp0node000000001",
+    "type": "gridpin",
+    "z": "gp0tab0000000001",
+    "name": "",
+    "server": "http://127.0.0.1:8080",
+    "k": 1,
+    "x": 430,
+    "y": 200,
+    "wires": [
+      [
+        "gp0debug00000001"
+      ]
+    ]
+  },
+  {
+    "id": "gp0debug00000001",
+    "type": "debug",
+    "z": "gp0tab0000000001",
+    "name": "answers",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 640,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "gp0catch00000001",
+    "type": "catch",
+    "z": "gp0tab0000000001",
+    "name": "server stopped or error",
+    "scope": [
+      "gp0node000000001"
+    ],
+    "uncaught": false,
+    "x": 430,
+    "y": 320,
+    "wires": [
+      [
+        "gp0debug00000002"
+      ]
+    ]
+  },
+  {
+    "id": "gp0debug00000002",
+    "type": "debug",
+    "z": "gp0tab0000000001",
+    "name": "error",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "error.message",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 640,
+    "y": 320,
+    "wires": []
+  }
+]

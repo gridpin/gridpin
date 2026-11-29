@@ -7,8 +7,9 @@
 //! every row with every other.
 //!
 //! A row gets no key, and so no pair, when the sheet does not answer it (`no_answer`), when the answer is weak
-//! (`weak`, unless `lenient`: a weak answer is a guess the sheet does not stand behind), when the answer lacks a
-//! part the level needs (`no_commune`, `no_street`, `no_number`), or at the house level when it is the nearest door
+//! (`weak`, unless `lenient`: a weak answer is a guess the sheet does not stand behind), when the row names no town
+//! or postcode (`no_place`, unless `lenient`: "201 Main Street" alone is a house of whichever town the sheet offers
+//! first; `compare::names_place`), when the answer lacks a part the level needs (`no_commune`, `no_street`, `no_number`), or at the house level when it is the nearest door
 //! (`near`: its number is a neighbour's). One row of A with the same key as three rows of B
 //! gives three pairs, each carrying the count of rows of the other side it pairs with.
 
@@ -40,11 +41,21 @@ impl Level {
     }
 }
 
-/// The key of an answer at `level`, or why it has none.
-pub fn key_of(h: Option<&Hit>, level: Level, lenient: bool) -> Result<String, &'static str> {
+/// The key of an answer at `level`, or why it has none. `placed`: the row names the place of the answer
+/// (`compare::names_place`).
+pub fn key_of(
+    h: Option<&Hit>,
+    query: &str,
+    placed: bool,
+    level: Level,
+    lenient: bool,
+) -> Result<String, &'static str> {
     let h = h.ok_or("no_answer")?;
     if hit_is_weak(h) && !lenient {
         return Err("weak");
+    }
+    if !placed && !lenient {
+        return Err("no_place");
     }
     let commune = normalize(&h.commune);
     let street = normalize(&h.street);
@@ -66,7 +77,14 @@ pub fn key_of(h: Option<&Hit>, level: Level, lenient: bool) -> Result<String, &'
             if number.is_empty() {
                 return Err("no_number");
             }
-            Ok(format!("{commune}\u{1f}{street}\u{1f}{number}"))
+            // the suffix written in the line, not the answer's: a sheet without "14ter" answers house 14, and the row
+            // must not join "14" (crate::compare::written_suffix)
+            let suffix = crate::compare::written_suffix(query, &number);
+            Ok(if suffix.is_empty() {
+                format!("{commune}\u{1f}{street}\u{1f}{number}")
+            } else {
+                format!("{commune}\u{1f}{street}\u{1f}{number}\u{1f}{suffix}")
+            })
         }
     }
 }
@@ -182,21 +200,54 @@ mod tests {
     fn the_nearest_door_has_no_house_key_but_keeps_its_street() {
         // "Main St 31" the sheet lacks answers the neighbour 21: at the house level it must not join "Main St 21"
         assert_eq!(
-            key_of(Some(&hit("near", "21")), Level::House, false),
+            key_of(Some(&hit("near", "21")), "x", true, Level::House, false),
             Err("near")
         );
         assert_eq!(
-            key_of(Some(&hit("near", "21")), Level::Street, false),
-            key_of(Some(&hit("house", "21")), Level::Street, false)
+            key_of(Some(&hit("near", "21")), "x", true, Level::Street, false),
+            key_of(Some(&hit("house", "21")), "x", true, Level::Street, false)
         );
         // near misses: a registry house and an interpolated number keep their house key
-        assert!(key_of(Some(&hit("house", "21")), Level::House, false).is_ok());
-        assert!(key_of(Some(&hit("interp", "21")), Level::House, false).is_ok());
+        assert!(key_of(Some(&hit("house", "21")), "x", true, Level::House, false).is_ok());
+        assert!(key_of(Some(&hit("interp", "21")), "x", true, Level::House, false).is_ok());
+    }
+
+    #[test]
+    fn a_row_that_names_no_place_has_no_key_at_any_level_unless_lenient() {
+        let h = hit("house", "21");
+        for level in [Level::House, Level::Street] {
+            assert_eq!(key_of(Some(&h), "x", false, level, false), Err("no_place"));
+            assert_eq!(
+                key_of(Some(&h), "x", false, level, true),
+                key_of(Some(&h), "x", true, level, false)
+            );
+        }
+        // the weak answer keeps its own reason
+        let mut weak = hit("house", "21");
+        weak.flags = vec!["street_fuzzy"];
+        weak.confidence = 0.2;
+        assert_eq!(
+            key_of(Some(&weak), "x", false, Level::House, false),
+            Err("weak")
+        );
     }
 
     #[test]
     fn a_key_on_one_side_only_or_no_rows_gives_no_pair() {
         assert_eq!(join(&[], &[k("x")]).only_b, vec![(0, "no_pair")]);
         assert!(join(&[k("x")], &[k("y")]).pairs.is_empty());
+    }
+    #[test]
+    fn the_house_key_carries_the_suffix_written_in_the_line() {
+        let house = hit("house", "14");
+        let key = |q: &str| key_of(Some(&house), q, true, Level::House, false).unwrap();
+        assert_ne!(key("14ter Main St, Ames"), key("14 Main St, Ames"));
+        assert_ne!(key("14ter Main St"), key("14bis Main St"));
+        assert_eq!(key("14 ter Main St"), key("14TER Main St"));
+        // a bare number keeps the key it had before
+        assert_eq!(key("14 Main St"), "ames\u{1f}main st\u{1f}14");
+        // at the street level the suffix does not matter
+        let street = |q: &str| key_of(Some(&house), q, true, Level::Street, false).unwrap();
+        assert_eq!(street("14ter Main St"), street("14 Main St"));
     }
 }

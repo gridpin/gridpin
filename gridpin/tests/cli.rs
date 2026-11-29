@@ -222,7 +222,7 @@ fn batch_blank_line_is_not_silently_dropped() {
         "a blank line makes the batch malformed, not silently dropped"
     );
     assert!(!output.exists(), "a malformed batch publishes nothing");
-    // revision 0.9.0 (ANSWERS §308): the rows before the bad line stay in the partial file, cut at that line, so a
+    // revision 0.9.0: the rows before the bad line stay in the partial file, cut at that line, so a
     // fixed input continues with --resume instead of losing them; nothing after the bad line is kept
     let partial = dir.join("out.jsonl.partial");
     assert_eq!(

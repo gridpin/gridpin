@@ -98,7 +98,7 @@ pub fn summarize_rows(rows: &[Row], levels: bool) -> Summary {
     }
 }
 
-/// Rows below this many are a probe, not a result (PRINCIPLES 2.4): a slice that small says nothing about a difference.
+/// Rows below this many are a probe, not a result: a slice that small says nothing about a difference.
 pub const PROBE_ROWS: usize = 300;
 
 /// The summary of each value of a column (`bench --by`), with `probe` true for a slice under `PROBE_ROWS` rows.

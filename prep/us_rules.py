@@ -114,11 +114,20 @@ KNOWN_HEADER = (b"# Generated from Overture places (prep/known_houses.py): norma
                 b" an Overture place stands at.\n")
 
 
+ALIASES_HEADER = (b"# Generated from GeoNames postal codes (prep/be_village_aliases.py): a postal place name the sheet"
+                  b" lacks, then its commune.\n")
+
+
 UNFOLDED_HEADER = b"# Generated from the sheet keys (prep/unfolded_words.py): a word written without \"\xc5\x82\", then the sheet's word.\n"
 
 
-def expected_pack(common, overlay, marker=MARKER, reference=REFERENCE, with_guard=False, known=None, unfolded=None):
+def expected_pack(common, overlay, marker=MARKER, reference=REFERENCE, with_guard=False, known=None, unfolded=None,
+                  aliases=None):
     pack = common_pack(common, overlay, marker)
+    if aliases is not None:
+        # class 1 (query.rs commune_alias): a postal place name the sheet lacks -> its commune ("glain" -> "liege";
+        # prep/be_village_aliases.py, Belgium, 28.11.2026), after the common aliases
+        pack["commune_alias.tsv"] += ALIASES_HEADER + gzip.decompress(aliases.read_bytes())
     if unfolded is not None:
         # class 29 (query.rs restore_unfolded_words): "lodz" -> "łodz" before the query is read (Poland, 14.11.2026)
         pack["unfolded_words.tsv"] = UNFOLDED_HEADER + gzip.decompress(unfolded.read_bytes())
@@ -138,8 +147,9 @@ def expected_pack(common, overlay, marker=MARKER, reference=REFERENCE, with_guar
     return pack
 
 
-def check_pack(common, overlay, output, marker=MARKER, reference=REFERENCE, with_guard=False, known=None, unfolded=None):
-    expected = expected_pack(common, overlay, marker, reference, with_guard, known, unfolded)
+def check_pack(common, overlay, output, marker=MARKER, reference=REFERENCE, with_guard=False, known=None, unfolded=None,
+               aliases=None):
+    expected = expected_pack(common, overlay, marker, reference, with_guard, known, unfolded, aliases)
     problems = [f"unexpected family: {name}" for name in sorted(
         {p.name for p in output.glob("*.tsv")} - expected.keys())]
     for name, raw in expected.items():
@@ -150,8 +160,8 @@ def check_pack(common, overlay, output, marker=MARKER, reference=REFERENCE, with
 
 
 def generate_pack(common, overlay, output, marker=MARKER, reference=REFERENCE, with_guard=False, known=None,
-                  unfolded=None):
-    pack = expected_pack(common, overlay, marker, reference, with_guard, known, unfolded)
+                  unfolded=None, aliases=None):
+    pack = expected_pack(common, overlay, marker, reference, with_guard, known, unfolded, aliases)
     if output.resolve() == common.resolve():
         raise ValueError("output must not replace the common rules")
     extra = {p.name for p in output.glob("*.tsv")} - pack.keys()

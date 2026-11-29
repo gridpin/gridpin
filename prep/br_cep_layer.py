@@ -2,8 +2,8 @@
 
     python3 prep/br_cep_layer.py OUT.tsv.gz [--source data/br_norm.parquet] [--release 2026-08-19.0]
 
-The free sheet of Brazil keeps the first five digits of a CEP (its key, PRINCIPLES 2.8-twelve), so "01310-100" alone
-finds nothing there. This layer is a separate file beside the sheet (the sheet is not changed, ANSWERS §264, §357):
+The free sheet of Brazil keeps the first five digits of a CEP (its key), so "01310-100" alone
+finds nothing there. This layer is a separate file beside the sheet (the sheet is not changed):
 `gridpin serve br.bin --postcode-layer br_cep.tsv.gz` answers a query that is only a CEP, and the ViaCEP-shaped
 route `/ws/<cep>/json/`.
 
@@ -54,7 +54,7 @@ def clean(text) -> str:
     return " ".join(str(text or "").replace("\t", " ").split())
 
 
-# Plain string, not an f-string: the regular expression's {5} must reach DuckDB as written (PRINCIPLES 2.7).
+# Plain string, not an f-string: the regular expression's {5} must reach DuckDB as written.
 ROWS_SQL = """
 WITH src AS (
     SELECT replace(code_postal_display, '-', '') AS code, nom_voie, nom_commune AS city, lat, lon

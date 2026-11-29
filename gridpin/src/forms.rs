@@ -359,7 +359,7 @@ pub fn block(q: &str) -> Option<String> {
 }
 
 /// Two streets and the place they are in: "Main St & 2nd Ave, Springfield". The connector is one of a
-/// fixed set that is the same for every sheet (no branch by country, ANSWERS §60); the reader does not
+/// fixed set that is the same for every sheet (no branch by country); the reader does not
 /// decide alone whether the query IS an intersection — the caller first lets the whole line be a street,
 /// and asks for the pair only when it is not.
 #[derive(Clone, Debug, PartialEq, Eq)]

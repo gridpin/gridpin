@@ -213,18 +213,18 @@ DC are excluded equally for all three engines. These sets are not observed human
 
 **What it shows.** Distorted addresses: GridPin 37.37% leads Photon 28.45% and Nominatim 24.32%, beyond chance.
 Historic-places register: GridPin 64.10% leads Photon 38.90% and Nominatim 52.30%, beyond chance. Clean addresses:
-on clean US addresses Nominatim and Photon both lead (42.5% and 41.3% vs 39.3%). One nationwide sheet with point
+on clean US addresses Nominatim and Photon both lead (42.5% and 41.3% vs 39.5%). One nationwide sheet with point
 addresses in 35 states and Census address ranges elsewhere; range answers are interpolated.
 
 | Set | Engine | N | Found | Empty | ≤50 m | ≤150 m | ≤1,000 m | ≤5,000 m |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| clean | gridpin | 3655 | 3480 | 175 | 849 | 1436 | 2108 | 2301 |
+| clean | gridpin | 3655 | 3486 | 169 | 853 | 1444 | 2120 | 2311 |
 | clean | nominatim | 3655 | 3222 | 433 | 991 | 1553 | 2192 | 2338 |
 | clean | photon | 3655 | 3490 | 165 | 1010 | 1510 | 2224 | 2482 |
-| distorted | gridpin | 3655 | 3371 | 284 | 812 | 1371 | 1988 | 2173 |
+| distorted | gridpin | 3655 | 3374 | 281 | 815 | 1377 | 1997 | 2181 |
 | distorted | nominatim | 3655 | 1796 | 1859 | 571 | 889 | 1330 | 1427 |
 | distorted | photon | 3655 | 2864 | 791 | 698 | 1040 | 1601 | 1804 |
-| nrhp | gridpin | 1000 | 915 | 85 | 488 | 664 | 793 | 848 |
+| nrhp | gridpin | 1000 | 921 | 79 | 494 | 673 | 803 | 854 |
 | nrhp | nominatim | 1000 | 810 | 190 | 359 | 523 | 707 | 774 |
 | nrhp | photon | 1000 | 880 | 120 | 271 | 389 | 642 | 783 |
 
@@ -232,12 +232,12 @@ Exact paired two-sided McNemar tests at ≤150 m:
 
 | Set | Comparator | GridPin only | Comparator only | Both | Neither | p | Reading |
 |---|---|---:|---:|---:|---:|---:|---|
-| clean | Nominatim | 353 | 470 | 1,083 | 1,749 | 5.12535e-05 | Nominatim ahead |
-| clean | Photon | 478 | 552 | 958 | 1,667 | 0.022884 | Photon ahead |
-| distorted | Nominatim | 711 | 229 | 660 | 2,055 | 4.37353e-58 | GridPin ahead |
-| distorted | Photon | 673 | 342 | 698 | 1,942 | 1.43248e-25 | GridPin ahead |
-| nrhp | Nominatim | 198 | 57 | 466 | 279 | 2.01292e-19 | GridPin ahead |
-| nrhp | Photon | 325 | 50 | 339 | 286 | 1.65829e-50 | GridPin ahead |
+| clean | Nominatim | 358 | 467 | 1,086 | 1,744 | 0.000166484 | Nominatim ahead |
+| clean | Photon | 481 | 547 | 963 | 1,664 | 0.0425801 | Photon ahead |
+| distorted | Nominatim | 716 | 228 | 661 | 2,050 | 2.64776e-59 | GridPin ahead |
+| distorted | Photon | 676 | 339 | 701 | 1,939 | 1.82256e-26 | GridPin ahead |
+| nrhp | Nominatim | 202 | 52 | 471 | 275 | 4.71253e-22 | GridPin ahead |
+| nrhp | Photon | 331 | 47 | 342 | 280 | 1.02529e-53 | GridPin ahead |
 
 Services: public Nominatim and public Photon, answers collected 2026-10-20 and retained; no new competitor
 requests were made for the GridPin build measured on 2026-10-23. Top-1 great-circle distance to independent
@@ -559,6 +559,60 @@ independent truth, computed with `wikidata4_regress.py`. Base-station sites: bas
 | uke gridpin raw | `3b2573717ca5f98175dddd134213e02836e75efd24fa8dbc2c4184d11861ad69` |
 | uke nominatim raw | `02f2d58d672b20d76bca1368364796cb0a80e5431888e4ec48808460954898c7` |
 | uke photon raw | `3caa8c697cb3be82c5509d9946ddba7f5a6bbadb88fef86d70c3182164cd741f` |
+
+</details>
+
+## Belgium · 2026-11-29 · 3 sets
+
+**What we tested.** Three sets with known coordinates: 2,000 clean addresses (1,623 postal points of bpost — post boxes, parcel lockers, post offices and post points, the address and the point from the register of postal points of the regulator BIPT — and 377 places from Wikidata), the same 2,000 with one mechanical distortion each, and 1,000 sites as their operators recorded them: 500 antenna sites (Departement Omgeving for Flanders, Service public de Wallonie for Wallonia), 300 Cambio car-sharing stations and 200 parcel pickup points of the BIPT register. These sets are not observed human search traffic.
+
+**What it shows.** Distorted addresses: GridPin leads both (91.5% vs 79.2% and 53.5%), beyond chance. Sites as recorded: GridPin leads both (87.1% vs 80.5% and 72.2%), beyond chance. Clean addresses: GridPin leads both (91.8% vs 88.2% and 85.4%), beyond chance; on postal points 97.1% vs 91.6% and 90.6%, on Wikidata places 68.7% vs 73.7% and 62.9% (Photon is higher there). The point of a post box is the box on the pavement and the point of an antenna site is the mast or the roof, often away from the address point, so a right answer can stand beyond 150 m.
+
+| Set | Engine | N | Found | Empty | ≤50 m | ≤150 m | ≤1,000 m | ≤5,000 m |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| clean | gridpin | 2000 | 1971 | 29 | 1608 | 1835 | 1890 | 1899 |
+| clean | nominatim | 2000 | 1939 | 61 | 1470 | 1708 | 1825 | 1858 |
+| clean | photon | 2000 | 1982 | 18 | 1521 | 1765 | 1882 | 1920 |
+| distorted | gridpin | 2000 | 1965 | 35 | 1601 | 1829 | 1879 | 1891 |
+| distorted | nominatim | 2000 | 1211 | 789 | 917 | 1069 | 1148 | 1174 |
+| distorted | photon | 2000 | 1857 | 143 | 1352 | 1585 | 1708 | 1766 |
+| recorded | gridpin | 1000 | 968 | 32 | 659 | 871 | 947 | 962 |
+| recorded | nominatim | 1000 | 881 | 119 | 527 | 722 | 842 | 868 |
+| recorded | photon | 1000 | 977 | 23 | 584 | 805 | 933 | 969 |
+
+| Set | Comparator | GridPin only | Comparator only | Both | Neither | p | Reading |
+|---|---|---:|---:|---:|---:|---:|---|
+| clean | Nominatim | 173 | 46 | 1,662 | 119 | 1.64301e-18 | GridPin ahead |
+| clean | Photon | 135 | 65 | 1,700 | 100 | 8.32791e-07 | GridPin ahead |
+| distorted | Nominatim | 785 | 25 | 1,044 | 146 | 6.9141e-197 | GridPin ahead |
+| distorted | Photon | 298 | 54 | 1,531 | 117 | 5.1525e-42 | GridPin ahead |
+| recorded | Nominatim | 167 | 18 | 704 | 111 | 1.95437e-31 | GridPin ahead |
+| recorded | Photon | 96 | 30 | 775 | 99 | 3.04463e-09 | GridPin ahead |
+
+Services: public Nominatim and public Photon; answers collected 2026-11-27 and retained. Top-1 great-circle distance to
+independent truth, computed with `wikidata4_regress.py`. Postal points and pickup points: BIPT, register of postal points (geo.bipt-data.be). Antenna sites: Departement Omgeving (Flanders) and Service public de Wallonie. Stations: Cambio. Only counts are published; the sets themselves are not.
+
+<details><summary>Data fingerprints (SHA-256)</summary>
+
+| Artifact | SHA-256 |
+|---|---|
+| Measured GridPin binary | `03c27e77723be7559a2d41c2a9b7e5cd2001c7e315661d599b43abbe6e7b1847` |
+| Sheet `be.bin`, measured | `5457fa289ee9d0918ba7786ca635db3123e0be2290d1f83aa35cdf57d3e7bab5` |
+| clean queries | `da7c233715e13f5c8e627c4d23f762cb5aefcc8696c2c419ea145318d1f97f65` |
+| clean truth | `2b4ca5e537fb3a1c1dfa49f5b4ef9412b63cf8bdfdce30d81ae78639d32930f7` |
+| clean gridpin raw | `748e374c336115238fbf5d72728da5ab7b7e866edebd369239fd58d0b0b88a7d` |
+| clean nominatim raw | `f401c6069d0902c312d0c6073ea85680055f8fcd06c3d93c9dc824be9849d6f7` |
+| clean photon raw | `9af1f699e10c1f027218c8cbe76dfae360ca2bbb4faf5c5c1d301bd004038c5d` |
+| distorted queries | `452fc0dda3a342b0bcbe838fc89570f3ddc79136f17ab22752e330c0e477fbc8` |
+| distorted truth | `14ddda351030892e4c8b460eb5d413fa684d6811a11ea6a34322059fc18a6d6b` |
+| distorted gridpin raw | `3c30d3fe09c4ef04663e9b03c3483b65a0ca117c9710c881855ebb35562ac157` |
+| distorted nominatim raw | `1cfe0908449290af03964236919a84220eb9a3c5aff94057ad613b8e58d66e4d` |
+| distorted photon raw | `2dc893d1ba25c819aa40ce171ddd81640d4efa5c014693f3421b62efa667f347` |
+| recorded queries | `989b5bbc87eb04eb365b4bed22da64d0676501663ccd0306fef135bf5675e7cc` |
+| recorded truth | `6dbeed3a9767043e70cb190e6a37aa43f71ff5e71fb8291f4aa7482ef5a19b13` |
+| recorded gridpin raw | `3db172f6f8608b75b6d19e5c6d48e2019e9ac30bcc909b4206e965f6134924eb` |
+| recorded nominatim raw | `17017ab3cd8b66e03805ac906338177c72167209476b455d9e42bb22650f44b8` |
+| recorded photon raw | `fd452b48ad01fd6fffa71317f4a46abbbc19942b1491b6e1d2105307f3f6bde6` |
 
 </details>
 

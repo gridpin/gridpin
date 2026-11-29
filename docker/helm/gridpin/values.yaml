@@ -1,12 +1,16 @@
-# One Deployment and Service per country; each image carries its sheet (ghcr.io/gridpin/gridpin:<country>-<tag>,
+# One Deployment and one Service per country; each image carries its sheet (ghcr.io/gridpin/gridpin:<country>-<tag>,
 # the tags the release pushes; linux/amd64 only).
 image:
   repository: ghcr.io/gridpin/gridpin
   tag: "0.10.0"
   pullPolicy: IfNotPresent
 countries: [fr]
+# The port the server listens on, its readiness probe and its Service.
 port: 8080
 replicas: 1
 resources:
   requests: {cpu: 250m, memory: 512Mi}
   limits: {memory: 2Gi}
+# The images are built for linux/amd64 only; set {} to schedule anywhere (an arm64 node then needs emulation).
+nodeSelector:
+  kubernetes.io/arch: amd64

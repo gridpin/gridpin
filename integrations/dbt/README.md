@@ -13,4 +13,11 @@ on-run-start:
   - "INSTALL gridpin_ext FROM community; LOAD gridpin_ext; SELECT gridpin_load('/data/fr.bin')"
 ```
 
-`models/example_geocoded.sql` shows a model. Licence: Apache-2.0.
+`examples/example_geocoded.sql` shows a model to copy into your project (the package itself builds no model).
+
+With dbt-duckdb, materialize the geocoded model as a table (`{{ config(materialized='table') }}`): the extension and the
+sheet are loaded by `on-run-start`, which runs for `dbt run`, `build`, `seed` and `test`, so a view would need them again
+in every session that reads it, and `dbt show` (no hook) cannot call `gridpin_geocode`.
+
+Checked 27.11.2026 with dbt-core 1.12.7 and dbt-duckdb 1.11.1, installed from this repository with
+`subdirectory`. Licence: Apache-2.0.

@@ -223,8 +223,8 @@ impl Geocoder {
     }
 
     /// Do two address lines name the same place? dict with `level` (house, street, commune, different,
-    /// unknown), `reason`, `text` (only when a line has no answer) and both readings. "house" needs the
-    /// same street, number and commune and no weak answer on either side.
+    /// unknown), `reason`, `text` (only when a line has no answer or names no place) and both readings. "house"
+    /// needs the same street, number and commune, no weak answer on either side and a town or postcode in both lines.
     fn same_address<'py>(&self, py: Python<'py>, a: &str, b: &str) -> PyResult<Bound<'py, PyAny>> {
         let same = py.detach(|| crate::compare::same_address(&self.inner, self.poi.as_ref(), a, b));
         to_python(py, &same)

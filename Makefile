@@ -14,7 +14,7 @@ GEONAMES_MX=data/geonames_mx.txt
 # All recipes are phony (not files). Without this, a file named like a target (e.g. `smoke`)
 # in the working dir makes `make` consider the target up to date and silently skip the recipe — which
 # let the release check skip its provenance verification.
-.PHONY: spark-venv test-spark orchestrators-venv test-orchestrators test-java test-node-red photos-venv test-photos test-libreoffice engine bindings duckdb-ext third-party-licenses fr nl it rs es br us mx au pl nz de de-recovery de-recovery-attempt-3 de-regress de-regress-dirty fr-poi poi mc smoke test test-py test-duckdb test-node langchain-venv test-langchain test-qgis qgis-plugin-zip http public-bench-contract public-bench
+.PHONY: home-assistant-venv test-home-assistant spark-venv test-spark orchestrators-venv test-orchestrators test-java test-node-red photos-venv test-photos address-check-venv test-address-check test-libreoffice engine bindings duckdb-ext third-party-licenses fr nl it rs es br us mx au pl nz de de-recovery de-recovery-attempt-3 de-regress de-regress-dirty fr-poi poi mc smoke test test-py test-duckdb test-node langchain-venv test-langchain test-qgis qgis-plugin-zip be http public-bench-contract public-bench
 
 engine:
 	cargo build --release --manifest-path gridpin/Cargo.toml
@@ -104,12 +104,24 @@ test-orchestrators: mc engine
 test-java: mc engine
 	python3 integrations/java/test/run.py
 
-# node-red-contrib-gridpin (integrations/node-red): the node in a real Node-RED runtime against gridpin serve on the
+# @gridpin/node-red-gridpin (integrations/node-red): the node in a real Node-RED runtime against gridpin serve on the
 # Monaco smoke sheet. Node-RED and the test helper (about 130 MB) go to the package's own node_modules.
 test-node-red: mc engine
 	cd integrations/node-red && npm install --no-fund --silent && \
 	  export GRIDPIN_TEST_BIN=$$PWD/../../gridpin/target/release/gridpin GRIDPIN_TEST_SHEET=$$PWD/../../data/mc.bin && \
 	  node --test test/gridpin.test.mjs && npx mocha test/runtime.spec.cjs
+
+# GridPin for Home Assistant (integrations/home-assistant): the form and the sensor in a real Home Assistant core against
+# gridpin serve on the Monaco smoke sheet. The core needs Python 3.14 (HA_PYTHON) and takes about 600 MB in its own venv.
+HA_PYTHON ?= python3.14
+home-assistant-venv:
+	$(HA_PYTHON) -m venv .venv-ha
+	.venv-ha/bin/python -m pip install --quiet pytest-homeassistant-custom-component==0.13.375
+test-home-assistant: mc engine
+	test -x .venv-ha/bin/python || { echo 'Run make home-assistant-venv first'; exit 1; }
+	GRIDPIN_TEST_SHEET=$$PWD/data/mc.bin GRIDPIN_TEST_BIN=$$PWD/gridpin/target/release/gridpin \
+	  .venv-ha/bin/python -m pytest -q -p no:cacheprovider -o asyncio_mode=auto --rootdir integrations/home-assistant/tests \
+	  integrations/home-assistant/tests/ha_core_checks.py
 
 # gridpin-photos (integrations/photos): captions of place for a folder of photos, in its own venv (exifread, the engine
 # wheel of this tree from make bindings), against the Monaco smoke sheet.
@@ -125,6 +137,21 @@ endif
 test-photos: mc
 	test -x $(PHOTOS_PY) || { echo 'Run make photos-venv first'; exit 1; }
 	PYTHONPATH=integrations/photos/src $(PHOTOS_PY) -m pytest integrations/photos/tests -q -p no:cacheprovider
+
+# offline-address-check (integrations/address-check): does an address exist, offline; in its own venv (the
+# engine wheel of this tree from make bindings), against the Monaco smoke sheet.
+ADDRESS_CHECK_PY := .venv-address-check/bin/python
+address-check-venv: bindings
+	python3 -m venv .venv-address-check
+	$(ADDRESS_CHECK_PY) -m pip install --quiet -r integrations/address-check/requirements-test.txt
+	$(ADDRESS_CHECK_PY) -m pip install --quiet --force-reinstall --no-deps gridpin/target/wheels-dev/gridpin-*.whl
+ifeq ($(UNAME_S),Darwin)
+	$(ADDRESS_CHECK_PY) .github/macho_align.py "$$($(ADDRESS_CHECK_PY) -c 'import sysconfig; print(sysconfig.get_paths()["platlib"])')"/gridpin/_gridpin.abi3.so
+endif
+
+test-address-check: mc
+	test -x $(ADDRESS_CHECK_PY) || { echo 'Run make address-check-venv first'; exit 1; }
+	PYTHONPATH=integrations/address-check/src $(ADDRESS_CHECK_PY) -m pytest integrations/address-check/tests -q -p no:cacheprovider
 
 # GridPin in LibreOffice Calc (integrations/libreoffice): the macro inside a real headless LibreOffice, a throwaway
 # profile, gridpin serve on the Monaco smoke sheet (SOFFICE names soffice when it is not in /Applications).
@@ -230,7 +257,7 @@ es: engine
 	nice -n 19 python3 prep/export_build.py data/es_norm.parquet data/build_es.csv.gz
 	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_es.csv.gz data/es.bin $(MODELS) --meta data/es_manifest.json
 
-# Brazil (ANSWERS §41): Overture 2026-08-19.0, whole country, one sheet. The extraction
+# Brazil: Overture 2026-08-19.0, whole country, one sheet. The extraction
 # streams from S3 in two passes (prep/overture.py BR) and never holds the 74M rows.
 br: RULES=$(if $(wildcard rules),--rules rules/br,)
 br: engine
@@ -239,12 +266,12 @@ br: engine
 	GRIDPIN_MEM=8GB nice -n 19 python3 prep/export_build.py data/br_norm.parquet data/build_br.csv.gz
 	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_br.csv.gz data/br.bin $(MODELS) --meta data/br_manifest.json
 
-# United States (ANSWERS §140): Overture 2026-09-23.1, only the 20 datasets with an explicit right
+# United States: Overture 2026-09-23.1, only the 20 datasets with an explicit right
 # to redistribute (prep/overture.py US_GREEN_DATASETS), 50 states + DC, one sheet marked as partial
 # coverage. Streamed from S3 like BR; verbatim repeats are merged locally (us_stats: rows_duplicate).
 # Rows without a city (about 4.7 M) get the nearest populated place of their state from GeoNames
 # (CC BY 4.0) in a zero pass (us_stats: rows_nocity_src, umbrella_filled, umbrella_cross_state).
-# Interpolation layer (ANSWERS §147): TIGER/Line ADDRFEAT address ranges of the Census Bureau
+# Interpolation layer: TIGER/Line ADDRFEAT address ranges of the Census Bureau
 # (public domain) become marked range points outside the ZIPs the point sources cover
 # (prep/us_tiger.py); the city of a range is the USPS place of its ZIP (GeoNames postal codes,
 # CC BY 4.0). `make tiger-fetch` downloads the 3 227 county files (2.7 GB) into TIGER_DIR.
@@ -276,7 +303,7 @@ ca: engine
 	GRIDPIN_MEM=6GB nice -n 19 python3 prep/export_build.py data/ca_norm.parquet data/build_ca.csv.gz
 	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_ca.csv.gz data/ca.bin $(MODELS) --meta data/ca_manifest.json
 
-# Mexico (ANSWERS §185-§189): Overture 2026-10-21.0, the INEGI dataset mx/countrywide; the municipality is the
+# Mexico: Overture 2026-10-21.0, the INEGI dataset mx/countrywide; the municipality is the
 # commune and the ISO 3166-2:MX code the state; rows without a municipality get the GeoNames umbrella city.
 mx: RULES=$(if $(wildcard rules),--rules rules/mx,)
 mx: engine
@@ -286,7 +313,7 @@ mx: engine
 	GRIDPIN_MEM=6GB nice -n 19 python3 prep/export_build.py data/mx_norm.parquet data/build_mx.csv.gz
 	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_mx.csv.gz data/mx.bin $(MODELS) --meta data/mx_manifest.json
 
-# Australia (ANSWERS §225): Overture 2026-10-21.0, the G-NAF dataset au/countrywide; every row has a locality and a
+# Australia: Overture 2026-10-21.0, the G-NAF dataset au/countrywide; every row has a locality and a
 # state, so no GeoNames umbrella (the rule pack's place table comes from eval/reference/au).
 au: RULES=$(if $(wildcard rules),--rules rules/au,)
 au: engine
@@ -295,7 +322,7 @@ au: engine
 	GRIDPIN_MEM=6GB nice -n 19 python3 prep/export_build.py data/au_norm.parquet data/build_au.csv.gz
 	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_au.csv.gz data/au.bin $(MODELS) --meta data/au_manifest.json
 
-# Poland (ANSWERS §317-§318): Overture 2026-10-21.0, the 16 voivodeship datasets of PRG; every row has a place and a
+# Poland: Overture 2026-10-21.0, the 16 voivodeship datasets of PRG; every row has a place and a
 # gmina, and a village without streets keeps its place name as the street (prep/overture.py); no GeoNames umbrella
 # (the rule pack's place table comes from eval/reference/pl).
 nz: RULES=$(if $(wildcard rules),--rules rules/nz,)
@@ -305,8 +332,19 @@ nz: engine
 	GRIDPIN_MEM=6GB nice -n 19 python3 prep/export_build.py data/nz_norm.parquet data/build_nz.csv.gz
 	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_nz.csv.gz data/nz.bin $(MODELS) --meta data/nz_manifest.json
 
+# Belgium: Overture 2026-11-18.0 (BeST, three datasets) joined to the BOSA files of 2026-11-25 by record id
+# (prep/be_best.py, ANSWERS §425); the place layout is GRIDPIN_BE_LAYOUT (z by default, docs/state/be-plan.md §5.1).
+be: RULES=$(if $(wildcard rules),--rules rules/be,)
+be: engine
+	nice -n 19 python3 prep/overture.py BE
+	GRIDPIN_MEM=6GB nice -n 19 python3 prep/export_build.py data/be_norm.parquet data/build_be.csv.gz
+	$(if $(wildcard rules),nice -n 19 python3 prep/known_houses.py BE data/build_be.csv.gz eval/reference/be/known_houses.tsv.gz,)
+	$(if $(wildcard rules),python3 prep/be_village_aliases.py data/build_be.csv.gz eval/reference/be/geonames-postal-BE.zip eval/reference/be/village_aliases.tsv.gz,)
+	$(if $(wildcard rules),python3 prep/be_rules.py,)
+	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_be.csv.gz data/be.bin $(MODELS) --meta data/be_manifest.json
+
 pl: RULES=$(if $(wildcard rules),--rules rules/pl,)
-# The known houses (Overture places at a house, ANSWERS §330) are read from the build input, so the rule pack follows it.
+# The known houses (Overture places at a house) are read from the build input, so the rule pack follows it.
 pl: engine
 	nice -n 19 python3 prep/overture.py PL
 	GRIDPIN_MEM=6GB nice -n 19 python3 prep/export_build.py data/pl_norm.parquet data/build_pl.csv.gz

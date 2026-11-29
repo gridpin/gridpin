@@ -5,7 +5,7 @@
 
     gridpin_lat / gridpin_lon / gridpin_level each geocode the address again. For more than one field, geocode once
     into a column (gridpin_geocode) and read the fields of that answer with gridpin_field: see
-    models/example_geocoded.sql. A weak answer (field `weak` = 'true') is one the engine says needs checking. -#}
+    examples/example_geocoded.sql. A weak answer (field `weak` = 'true') is one the engine says needs checking. -#}
 
 {% macro gridpin_geocode(column) -%}
   {{ return(adapter.dispatch('gridpin_geocode', 'gridpin')(column)) }}

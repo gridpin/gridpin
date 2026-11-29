@@ -49,6 +49,10 @@ struct Server {
 
 impl Server {
     fn start(bin: &Path, extra: &[&str]) -> Server {
+        Server::start_logging(bin, extra, Stdio::null())
+    }
+
+    fn start_logging(bin: &Path, extra: &[&str], log: Stdio) -> Server {
         let mut args = vec![
             "serve",
             bin.to_str().unwrap(),
@@ -61,7 +65,7 @@ impl Server {
         let mut child = Command::new(BIN)
             .args(&args)
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(log)
             .spawn()
             .unwrap();
         let mut line = String::new();
@@ -193,7 +197,7 @@ fn the_native_api_answers_what_batch_and_reverse_answer() {
 
 #[test]
 fn json_callback_wraps_the_nominatim_answer_for_a_script_and_refuses_anything_but_a_name() {
-    // ANSWERS §300: the search box of ipyleaflet / leafmap asks with json_callback (JSONP), as Nominatim allows
+    // The search box of ipyleaflet / leafmap asks with json_callback (JSONP), as Nominatim allows
     let (_dir, bin) = sheet("jsonp");
     let s = Server::start(&bin, &[]);
     let plain = s.get("/search?q=rue+a+1+ville&format=json").1;
@@ -540,10 +544,76 @@ fn bad_requests_get_their_own_status_and_cors_is_open() {
 }
 
 #[test]
+fn a_client_that_starts_tls_is_refused_at_once_and_the_log_says_why() {
+    let (dir, bin) = sheet("tls");
+    let log = dir.join("log.txt");
+    let s = Server::start_logging(&bin, &[], std::fs::File::create(&log).unwrap().into());
+    // the head of a TLS 1.2+ ClientHello; the rest of the record never comes, as with a slow client
+    let mut c = TcpStream::connect(&s.addr).unwrap();
+    c.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    let t0 = std::time::Instant::now();
+    c.write_all(&[
+        0x16, 0x03, 0x01, 0x00, 0xc8, 0x01, 0x00, 0x00, 0xc4, 0x03, 0x03,
+    ])
+    .unwrap();
+    let mut answer = String::new();
+    c.read_to_string(&mut answer).unwrap();
+    assert!(t0.elapsed().as_secs_f64() < 1.0, "{:?}", t0.elapsed());
+    assert!(answer.starts_with("HTTP/1.1 400"), "{answer}");
+    assert!(
+        answer.contains("this server speaks http, not https"),
+        "{answer}"
+    );
+    let said = std::fs::read_to_string(&log).unwrap();
+    assert!(
+        said.contains("a client asked for https: this server speaks http"),
+        "{said}"
+    );
+    // near misses: an ordinary request is served, and a broken line without the byte keeps its own answer
+    assert_eq!(s.get("/health").0, 200);
+    let (code, _, body) = s.raw("\u{15}\u{3}\u{1}\r\n\r\n");
+    assert_eq!(code, 400);
+    assert!(body.contains("malformed request line"), "{body}");
+    let said = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(said.matches("asked for https").count(), 1, "{said}");
+}
+
+#[test]
 fn it_listens_on_loopback_unless_told_otherwise() {
     let (_dir, bin) = sheet("loopback");
     let s = Server::start(&bin, &[]);
     assert!(s.addr.starts_with("127.0.0.1:"), "{}", s.addr);
+}
+
+/// In a container the server is process 1 and gets no default action for SIGTERM: it must stop by itself,
+/// with 0, or `docker stop` and Kubernetes wait 30 s to kill it.
+#[cfg(unix)]
+#[test]
+fn sigterm_and_sigint_stop_the_server_at_once_with_zero() {
+    let (_dir, bin) = sheet("signals");
+    for sig in ["-TERM", "-INT"] {
+        let mut s = Server::start(&bin, &[]);
+        assert_eq!(s.get("/health").0, 200);
+        let pid = s.child.id().to_string();
+        let t0 = std::time::Instant::now();
+        assert!(Command::new("kill")
+            .args([sig, &pid])
+            .status()
+            .unwrap()
+            .success());
+        let status = loop {
+            if let Some(st) = s.child.try_wait().unwrap() {
+                break st;
+            }
+            assert!(
+                t0.elapsed() < std::time::Duration::from_secs(3),
+                "{sig}: still running after 3 s"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        assert_eq!(status.code(), Some(0), "{sig}: {status:?}");
+    }
 }
 
 #[test]
@@ -821,7 +891,7 @@ fn a_server_of_two_sheets_asks_the_named_sheet_and_else_its_main_one() {
         upper["housenumber"], "3",
         "country= is read without case: {upper}"
     );
-    // no country named: the main sheet alone answers, the second sheet's house is not offered (ANSWERS §279)
+    // no country named: the main sheet alone answers, the second sheet's house is not offered
     let main = s.json("/v1/geocode?q=ulica+b+3+grad")["results"].clone();
     let main = main.as_array().unwrap();
     assert!(
@@ -832,7 +902,7 @@ fn a_server_of_two_sheets_asks_the_named_sheet_and_else_its_main_one() {
     let a = top("/v1/geocode?q=rue+a+1+ville");
     assert!(has(&a, "country_mc"), "{a}");
     // the country named at the end picks its sheet in any form of the shared table, though the Serbian rule pack has
-    // no country words (09.11.2026, ANSWERS §294)
+    // no country words
     for q in [
         "ulica+b+3+grad,+Serbia",
         "ulica+b+3+grad,+Srbija",
@@ -2476,4 +2546,132 @@ fn the_mapbox_v5_path_answers_what_the_native_api_answers_in_carmen_shape() {
     // only the v5 places paths are ours
     let (status, _, _) = s.raw("GET /geocoding/v6/mapbox.places/x.json HTTP/1.1\r\n\r\n");
     assert_eq!(status, 404);
+}
+
+/// `--no-weak` (24.11.2026): on every path that looks an address up, a weak answer and the nearest door are answered as
+/// an address that is not found; a firm house and an interpolated number are answered as without the flag.
+#[test]
+fn no_weak_answers_nothing_instead_of_a_weak_answer_or_a_neighbours_door_on_every_path() {
+    let (_d, bin) = sheet_of(
+        "no-weak",
+        "rue des lilas,001,ville,10000,1,,7.42,43.73,Rue des Lilas,Ville\n\
+         rue des lilas,001,ville,10000,3,,7.4205,43.7302,Rue des Lilas,Ville\n\
+         rue des lilas,001,ville,10000,21,,7.4215,43.7312,Rue des Lilas,Ville\n",
+    );
+    let open = Server::start(&bin, &[]);
+    let firm = Server::start(&bin, &["--no-weak"]);
+    let top = |s: &Server, q: &str| s.json(&format!("/v1/geocode?q={q}"))["results"][0].clone();
+    // the four kinds of answer the flag must tell apart, on this sheet
+    let (house, interp, near, weak) = (
+        "1+rue+des+lilas+ville",
+        "2+rue+des+lilas+ville",
+        "99+rue+des+lilas+ville",
+        "1+rue+des+lila",
+    );
+    assert_eq!(top(&open, house)["precision"], "house");
+    assert_eq!(top(&open, near)["precision"], "near");
+    assert_eq!(
+        top(&open, near)["weak"],
+        false,
+        "near is not weak: the flag names it apart"
+    );
+    assert_eq!(top(&open, weak)["weak"], true);
+    let between = top(&open, interp);
+    assert_eq!(
+        (&between["precision"], &between["weak"]),
+        (&"interp".into(), &false.into())
+    );
+
+    // every path: how it asks, and how many answers it gave
+    type Count = fn(&serde_json::Value) -> usize;
+    let features: Count = |v| v["features"].as_array().map_or(0, Vec::len);
+    let results: Count = |v| v["results"].as_array().map_or(0, Vec::len);
+    let array: Count = |v| v.as_array().map_or(0, Vec::len);
+    let census: Count = |v| v["result"]["addressMatches"].as_array().map_or(0, Vec::len);
+    let paths: [(&str, Count); 9] = [
+        ("/v1/geocode?q=", results),
+        ("/v1/geocode?near=43.73,7.42&q=", results),
+        ("/search?format=jsonv2&q=", array),
+        ("/photon/api?q=", features),
+        ("/photon/api?lat=43.73&lon=7.42&q=", features),
+        ("/pelias/v1/search?text=", features),
+        ("/ban/search?q=", features),
+        ("/maps/api/geocode/json?address=", results),
+        (
+            "/census/geocoder/locations/onelineaddress?benchmark=4&format=json&address=",
+            census,
+        ),
+    ];
+    for (path, count) in paths {
+        for (q, kept) in [(house, true), (interp, true), (near, false), (weak, false)] {
+            let (a, b) = (
+                open.json(&format!("{path}{q}")),
+                firm.json(&format!("{path}{q}")),
+            );
+            if kept {
+                assert_eq!(a, b, "{path}{q}: a firm answer does not change");
+            } else {
+                assert_eq!(count(&b), 0, "{path}{q}: {b}");
+                if !path.starts_with("/census") {
+                    assert!(
+                        count(&a) > 0,
+                        "{path}{q}: the flag has something to hide: {a}"
+                    );
+                }
+            }
+        }
+        // ... and it is the answer of an address that is not found, not an error of its own
+        let (nothing, hidden) = (
+            open.get(&format!("{path}qqqq+zzzz")),
+            firm.get(&format!("{path}{near}")),
+        );
+        assert_eq!(nothing.0, hidden.0, "{path}");
+    }
+    // Mapbox carries the query in the path; its type-ahead list (autocomplete, on by default) is the suggestions' own
+    let mapbox = |s: &Server, q: &str| {
+        features(&s.json(&format!(
+            "/geocoding/v5/mapbox.places/{}.json?autocomplete=false",
+            q.replace('+', "%20")
+        )))
+    };
+    assert_eq!((mapbox(&firm, house), mapbox(&firm, interp)), (1, 1));
+    assert!(mapbox(&open, near) > 0 && mapbox(&open, weak) > 0);
+    assert_eq!((mapbox(&firm, near), mapbox(&firm, weak)), (0, 0));
+    // Pelias types ahead: a start alone is a street's suggestion, a whole address with a door the sheet lacks is nothing
+    let ahead =
+        |s: &Server, q: &str| features(&s.json(&format!("/pelias/v1/autocomplete?text={q}")));
+    assert!(ahead(&open, "99+rue+des+lilas+ville") > 0);
+    assert_eq!(ahead(&firm, "99+rue+des+lilas+ville"), 0);
+    assert!(ahead(&firm, "rue+des+l") > 0);
+    // a batch: lines and fields, each row on its own
+    let body = r#"{"queries": ["1 rue des lilas ville", "99 rue des lilas ville", "1 rue des lila",
+        {"street": "rue des lilas", "number": "1", "city": "Ville"}, {"street": "rue des lilas", "number": "99", "city": "Ville"}]}"#;
+    let rows = |s: &Server| -> Vec<usize> {
+        let (status, out) = s.post("/v1/geocode", body);
+        assert_eq!(status, 200, "{out}");
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        v["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r.as_array().unwrap().len())
+            .collect()
+    };
+    assert_eq!(rows(&open), [1, 1, 1, 1, 1]);
+    assert_eq!(rows(&firm), [1, 0, 0, 1, 0]);
+    // a runner-up never takes the place of a refused best answer, and weak runners-up go too
+    let many = |s: &Server, q: &str| s.json(&format!("/v1/geocode?k=5&q={q}"))["results"].clone();
+    assert_eq!(many(&firm, near), serde_json::json!([]));
+    for h in many(&firm, house).as_array().unwrap() {
+        assert!(h["weak"] == false && h["precision"] != "near", "{h}");
+    }
+    // a point, a suggestion and a check of existence are not answers of this kind: the flag leaves them alone
+    for path in [
+        "/v1/reverse?lat=43.73&lon=7.42",
+        "/reverse?lat=43.73&lon=7.42&format=jsonv2",
+        "/v1/suggest?q=rue+des+l",
+        "/v1/exists?q=99+rue+des+lilas+ville",
+    ] {
+        assert_eq!(open.json(path), firm.json(path), "{path}");
+    }
 }

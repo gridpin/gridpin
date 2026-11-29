@@ -487,8 +487,8 @@ jobs:
   # on the GitHub release — the owner's signature over attestation.json, that the document covers
   # the whole public sheet set, and that it names a concrete public snapshot. Missing or unsigned
   # means the release fails here, before SHA256SUMS is attached.
-  # The loadable SQLite extension (integrations/sqlite) — ANSWERS §304 p. 2. The same build.sh and the same pinned
-  # header as the CI job `sqlite`, which runs on every pull request first (PRINCIPLES 5.4-bis, sixth source).
+  # The loadable SQLite extension (integrations/sqlite). The same build.sh and the same pinned
+  # header as the CI job `sqlite`, which runs on every pull request first.
   sqlite:
     needs: [check, ci-passed]
     permissions:
@@ -554,7 +554,7 @@ jobs:
             integrations/sqlite/gridpin_sqlite-*.tar.gz
             integrations/sqlite/gridpin_sqlite-*.zip
 
-  # Linux packages of the CLI: .deb and .rpm of the static musl binary (no library dependencies) — ANSWERS §304 p. 3.
+  # Linux packages of the CLI: .deb and .rpm of the static musl binary (no library dependencies).
   # The CI job `linux-packages` builds and installs the same packages on every pull request first.
   linux-packages:
     needs: [check, ci-passed]
