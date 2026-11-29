@@ -41,7 +41,8 @@ no dependencies.
 
 Each country is one sheet. Limits of the sheets: **Germany's Bavaria and New Zealand have no postcodes**; the
 United States has point addresses in 35 states and Census address ranges elsewhere. Client update required: use
-0.10.0 or newer, because older engines have no rules for Poland and New Zealand.
+0.11.0 or newer, because older engines have no rules for Belgium (and before 0.10.0, none for Poland and
+New Zealand).
 
 ```python
 import gridpin

@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 keywords = ["photos", "exif", "reverse-geocoding", "offline", "xmp", "geotag"]
 classifiers = ["Development Status :: 4 - Beta", "Programming Language :: Python :: 3", "Topic :: Multimedia :: Graphics"]
 # exifread (BSD-3-Clause, pure Python) reads the GPS block; the engine and the sheet come from the gridpin wheel.
-dependencies = ["gridpin>=0.9,<0.11", "exifread>=3.0"]
+dependencies = ["gridpin>=0.11,<0.12", "exifread>=3.0"]
 
 [project.scripts]
 gridpin-photos = "gridpin_photos:_entry"

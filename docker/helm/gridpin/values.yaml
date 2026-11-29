@@ -2,7 +2,7 @@
 # the tags the release pushes; linux/amd64 only).
 image:
   repository: ghcr.io/gridpin/gridpin
-  tag: "0.10.0"
+  tag: "0.11.0"
   pullPolicy: IfNotPresent
 countries: [fr]
 # The port the server listens on, its readiness probe and its Service.

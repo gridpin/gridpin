@@ -17,7 +17,7 @@ classifiers = [
   "Topic :: Scientific/Engineering :: GIS",
 ]
 # The step itself is gridpin.files.geocode_file in the engine wheel; this package only fits it to each orchestrator.
-dependencies = ["gridpin>=0.10,<0.11"]
+dependencies = ["gridpin>=0.11,<0.12"]
 
 [project.optional-dependencies]
 airflow = ["apache-airflow>=3.0"]
