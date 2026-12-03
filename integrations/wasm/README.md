@@ -24,6 +24,13 @@ rustup target add wasm32-unknown-unknown   # once
 ./build.sh                                 # -> gridpin_wasm.wasm (about 1.5 MB)
 ```
 
+## Common tasks
+
+- **Geocode addresses in a browser page without a server or an API key.** The page loads the engine and one country
+  file; every search after that stays in the browser. Reference: <https://gridpin.dev/docs#wasm>
+- **A search box on your own map, without a geocoding API.** `gp.geocode(text, 5)` answers as the user types.
+  Guide: <https://gridpin.dev/map-search-own-geocoder>
+
 `demo.html` does the same with a file picker. The whole sheet is read into the page's memory (Monaco: 130 KB; a
 large country: hundreds of MB, so a small country or a cut of a sheet (`gridpin slice`) suits a browser best).
 No wasm-bindgen: the module exports `gw_alloc`, `gw_free`, `gw_open`, `gw_geocode`, `gw_reverse`, `gw_result_ptr`,

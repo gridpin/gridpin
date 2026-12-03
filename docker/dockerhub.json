@@ -1,0 +1,5 @@
+{
+ "repository": "gridpin/gridpin",
+ "description": "Offline geocoder server: one country per image, no API key, Nominatim-compatible paths",
+ "full_description": "docker/dockerhub.md"
+}

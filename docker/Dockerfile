@@ -19,7 +19,7 @@ LABEL org.opencontainers.image.source="https://github.com/gridpin/gridpin" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.title="GridPin" \
-      org.opencontainers.image.description="Offline geocoder: gridpin serve, own API and Nominatim-compatible paths"
+      org.opencontainers.image.description="Self-hosted offline geocoding server, no API key: gridpin serve, own API and Nominatim-compatible paths"
 COPY --chmod=0555 gridpin /usr/local/bin/gridpin
 COPY LICENSE THIRDPARTY.yml ATTRIBUTIONS.md /usr/share/doc/gridpin/
 # Create /data (0755, root) before any COPY into it: `COPY --chmod=0444 … /data/sheet.bin` would
@@ -39,5 +39,5 @@ ARG SHEET_RELEASE
 LABEL io.gridpin.sheet.country="${COUNTRY}" \
       io.gridpin.sheet.sha256="${SHEET_SHA256}" \
       io.gridpin.sheet.release="${SHEET_RELEASE}" \
-      org.opencontainers.image.description="Offline geocoder for one country (${COUNTRY}): gridpin serve, own API and Nominatim-compatible paths"
+      org.opencontainers.image.description="Self-hosted offline geocoding server for one country (${COUNTRY}), no API key: gridpin serve, own API and Nominatim-compatible paths"
 COPY --chmod=0444 ${SHEET} /data/sheet.bin

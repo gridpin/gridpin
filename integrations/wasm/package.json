@@ -1,7 +1,7 @@
 {
   "name": "gridpin-wasm",
   "version": "0.9.0",
-  "description": "GridPin in WebAssembly: geocode in a browser page or in Node from a country sheet held in memory, no server and no network after the sheet is loaded",
+  "description": "GridPin in WebAssembly: offline geocoding in a browser page or in Node from one country file held in memory, no server, no API key, no network after the file is loaded",
   "license": "Apache-2.0",
   "homepage": "https://gridpin.dev/docs#wasm",
   "repository": {

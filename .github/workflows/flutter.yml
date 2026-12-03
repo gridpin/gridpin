@@ -1,0 +1,120 @@
+# The Flutter package (integrations/flutter) on phones: the engine is built for Android (three ABIs, cargo-ndk) and
+# iOS (an xcframework), the example app carries the Monaco smoke sheet, and on an Android emulator and an iPhone
+# simulator every answer must equal the CLI's on the host, field for field. The package's own tests run on macOS
+# against the host library. The built engines are kept as artifacts: the pub.dev package takes them from a green run.
+# Runs only when the package, the C interface or the engine changes.
+name: flutter
+
+on:
+  push:
+    branches: [main]
+    paths: ["integrations/flutter/**", "gridpin-ffi/**", "gridpin/src/**", ".github/workflows/flutter.yml"]
+  pull_request:
+    paths: ["integrations/flutter/**", "gridpin-ffi/**", "gridpin/src/**", ".github/workflows/flutter.yml"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  FLUTTER_VERSION: "3.50.1"  # pinned: a floating input can change the build between runs
+
+jobs:
+  flutter-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          toolchain: "1.93.0"  # pinned: a floating input can change the build between runs
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Tooling for the smoke sheet (duckdb for prep/)
+        run: python3 -m pip install --quiet --break-system-packages duckdb==1.5.3 || python3 -m pip install --quiet duckdb==1.5.3
+      - name: Engine and the Monaco smoke sheet
+        run: make engine mc
+      - name: Engine for Android (cargo-ndk, the runner's NDK)
+        run: |
+          cargo install cargo-ndk --version 4.1.2 --locked
+          sh integrations/flutter/build_binaries.sh android
+          ls -l integrations/flutter/android/src/main/jniLibs/*/libgridpin_ffi.so
+      - uses: subosito/flutter-action@76c2bf6f95ed6458fd659a1bdb680a0f8df232dc # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - name: Example app with the sheet and the CLI's answers
+        working-directory: integrations/flutter/example
+        run: |
+          flutter create --platforms=android --project-name gridpin_example --org dev.gridpin .
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
+          mkdir -p assets
+          cp ../../../data/mc.bin assets/mc.bin
+          python3 ../tool/device_expected.py ../../../gridpin/target/release/gridpin assets/mc.bin assets/expected.jsonl
+          flutter pub get
+      - name: Keep the Android libraries for the pub.dev package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: flutter-android-jniLibs
+          path: integrations/flutter/android/src/main/jniLibs
+          if-no-files-found: error
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: On the Android emulator, answers equal the CLI
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          working-directory: integrations/flutter/example
+          script: flutter test integration_test/device_test.dart
+
+  flutter-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          toolchain: "1.93.0"  # pinned: a floating input can change the build between runs
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - name: Tooling for the smoke sheet (duckdb for prep/)
+        run: python3 -m pip install --quiet --break-system-packages duckdb==1.5.3 || python3 -m pip install --quiet duckdb==1.5.3
+      - name: Engine and the Monaco smoke sheet
+        run: make engine mc
+      - name: Engine for iOS (xcframework) and for the host (dylib)
+        run: |
+          sh integrations/flutter/build_binaries.sh ios
+          echo "GRIDPIN_LIBRARY=$(sh integrations/flutter/build_binaries.sh macos | tail -1)" >> "$GITHUB_ENV"
+      - name: Keep the iOS xcframework for the pub.dev package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: flutter-ios-xcframework
+          path: integrations/flutter/ios/Frameworks
+          if-no-files-found: error
+      - uses: subosito/flutter-action@76c2bf6f95ed6458fd659a1bdb680a0f8df232dc # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - name: Package tests on the host, compared with the CLI
+        working-directory: integrations/flutter
+        run: |
+          flutter pub get
+          GRIDPIN_TEST_SHEET=$GITHUB_WORKSPACE/data/mc.bin GRIDPIN_TEST_BIN=$GITHUB_WORKSPACE/gridpin/target/release/gridpin flutter test
+      - name: Example app with the sheet and the CLI's answers
+        working-directory: integrations/flutter/example
+        run: |
+          flutter create --platforms=ios --project-name gridpin_example --org dev.gridpin .
+          mkdir -p assets
+          cp ../../../data/mc.bin assets/mc.bin
+          python3 ../tool/device_expected.py ../../../gridpin/target/release/gridpin assets/mc.bin assets/expected.jsonl
+          flutter pub get
+      - name: On the iPhone simulator, answers equal the CLI
+        working-directory: integrations/flutter/example
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,v in sorted(d.items(), reverse=True) if "iOS" in r for x in v if x["name"].startswith("iPhone")))')
+          echo "simulator: $udid"
+          xcrun simctl boot "$udid"
+          # the host library would shadow the one linked into the app
+          env -u GRIDPIN_LIBRARY flutter test integration_test/device_test.dart -d "$udid"

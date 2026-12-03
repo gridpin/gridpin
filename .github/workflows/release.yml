@@ -757,6 +757,48 @@ jobs:
           docker push "$IMAGE:$cc"
           docker logout ghcr.io
 
+  # Docker Hub carries the same images: each tag is copied from GHCR after the docker job, without a rebuild, so
+  # the digest on Docker Hub equals the digest on GHCR (checked below, read without a login). GHCR stays the main
+  # address. Like "ghcr", the "dockerhub" environment has a required reviewer; its secret DOCKERHUB_TOKEN is a
+  # Docker Hub access token of the user gridpin with read and write scope, and nothing else is pushed with it.
+  dockerhub:
+    needs: [docker, docker-countries]
+    runs-on: ubuntu-latest
+    environment: dockerhub
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        country: ${{ fromJSON(needs.docker-countries.outputs.countries) }}
+        include:
+          - country: engine
+    env:
+      SOURCE: ghcr.io/${{ github.repository_owner }}/gridpin
+      MIRROR: docker.io/gridpin/gridpin
+    steps:
+      - name: Copy the GHCR image to Docker Hub, byte for byte
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cc="${{ matrix.country }}"
+          echo "$DOCKERHUB_TOKEN" | skopeo login docker.io -u gridpin --password-stdin
+          for tag in "$cc-$version" "$cc"; do
+            skopeo copy --all --preserve-digests "docker://$SOURCE:$tag" "docker://$MIRROR:$tag"
+          done
+          skopeo logout docker.io
+      - name: The digest on Docker Hub is the digest on GHCR, read without a login
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cc="${{ matrix.country }}"
+          for tag in "$cc-$version" "$cc"; do
+            src=$(skopeo inspect --format '{{.Digest}}' "docker://$SOURCE:$tag")
+            dst=$(skopeo inspect --format '{{.Digest}}' "docker://$MIRROR:$tag")
+            echo "$tag: ghcr $src, docker hub $dst"
+            if [ "$src" != "$dst" ]; then echo "::error::$tag: the Docker Hub digest differs from GHCR"; exit 1; fi
+          done
+
   # npm (integrations/node): one native module per platform, built by node-gyp over gridpin-ffi at the tag.
   # The modules travel as workflow artifacts, not release assets: the signed release asset graph stays the
   # same. The platform list is integrations/node/scripts/platform-packages.mjs PLATFORMS (a test keeps the

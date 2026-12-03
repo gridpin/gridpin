@@ -771,3 +771,73 @@ fn slice_keeps_the_houses_of_the_box_answers_them_as_the_source_and_carries_its_
         "{meta}"
     );
 }
+
+#[test]
+fn slice_keeps_the_second_names_of_the_communes_so_the_cut_knows_the_city_the_source_knows() {
+    // Belgrade is written by its parts; the builder's `provincia_norm` gives each part the city's name. A cut of the
+    // city that lost it read "…, Beograd" as a town it does not have (03.12.2026: confidence 0.60 against 0.94).
+    let dir = Scratch::dir("slice-second-names");
+    let csv = dir.join("in.csv");
+    std::fs::write(
+        &csv,
+        "nom_voie_norm,code_insee,nom_commune_norm,code_postal,numero,rep,lon,lat,nom_voie,nom_commune,provincia_norm\n\
+         ulica a,001,stari grad,11000,1,,20.450,44.810,Ulica A,Stari Grad,beograd\n\
+         ulica a,001,stari grad,11000,3,,20.451,44.811,Ulica A,Stari Grad,beograd\n\
+         ulica b,002,zemun,11080,5,,20.400,44.840,Ulica B,Zemun,beograd|zemlin\n\
+         ulica c,003,selo,21000,2,,19.800,45.250,Ulica C,Selo,novi sad\n",
+    )
+    .unwrap();
+    let man = dir.join("m.json");
+    std::fs::write(
+        &man,
+        r#"{"country":"rs","layer":"addresses","license":"t","source_release":"test"}"#,
+    )
+    .unwrap();
+    let bin = dir.join("s.bin");
+    let ok = |args: &[&str]| {
+        let o = Command::new(BIN).args(args).output().unwrap();
+        assert!(
+            o.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        String::from_utf8(o.stdout).unwrap()
+    };
+    ok(&[
+        "build",
+        csv.to_str().unwrap(),
+        bin.to_str().unwrap(),
+        "--meta",
+        man.to_str().unwrap(),
+    ]);
+    let part = dir.join("part.bin");
+    ok(&[
+        "slice",
+        bin.to_str().unwrap(),
+        "--bbox",
+        "20.30,44.70,20.60,44.95",
+        "-o",
+        part.to_str().unwrap(),
+    ]);
+    let (s, p) = (bin.to_str().unwrap(), part.to_str().unwrap());
+    // the source knows the parts by the city's name, and by a part's own second name
+    for q in [
+        "ulica a 3, beograd",
+        "ulica b 5, beograd",
+        "ulica b 5, zemlin",
+    ] {
+        let source = ok(&["query", s, q]);
+        assert!(
+            source.contains("\"commune_exact\""),
+            "source, {q}: {source}"
+        );
+        assert_eq!(source, ok(&["query", p, q]), "{q}");
+    }
+    // a name given to one part only reads the same in the cut as in the source
+    assert_eq!(
+        ok(&["query", s, "ulica a 3, zemlin"]),
+        ok(&["query", p, "ulica a 3, zemlin"])
+    );
+    // the cut does not invent a name: the house of a commune outside the box is not there under its second name
+    assert!(!ok(&["query", p, "ulica c 2, novi sad"]).contains("Ulica C"));
+}

@@ -4,7 +4,7 @@ version = "0.11.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
-description = "Offline geocoder: addresses to coordinates from a country sheet"
+description = "Offline geocoder and reverse geocoder: one local file per country, no API key, no server"
 homepage = "https://gridpin.dev"
 
 # Linux packages of the CLI (cargo deb, cargo generate-rpm); the sheets are not packaged: `gridpin sheets fetch`.
@@ -18,6 +18,16 @@ assets = [["target/release/gridpin", "usr/bin/", "755"], ["LICENSE", "usr/share/
 assets = [{ source = "target/release/gridpin", dest = "/usr/bin/gridpin", mode = "755" },
           { source = "LICENSE", dest = "/usr/share/doc/gridpin/LICENSE", mode = "644", doc = true },
           { source = "THIRDPARTY.yml", dest = "/usr/share/doc/gridpin/THIRDPARTY.yml", mode = "644", doc = true }]
+
+# `cargo binstall gridpin` takes the CLI archive of the release instead of compiling: the archives are named
+# gridpin-<target>.tar.gz (.zip on Windows) with the binary at the root (.github/workflows/release.yml, job `cli`).
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.{ archive-format }"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
 
 [lib]
 name = "gridpin"

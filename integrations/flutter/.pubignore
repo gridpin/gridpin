@@ -1,0 +1,14 @@
+# pub reads this file instead of .gitignore: the engine binaries (android/src/main/jniLibs, ios/Frameworks), which git
+# does not keep, ship in the package; development files do not.
+.dart_tool/
+build/
+pubspec.lock
+.flutter-plugins
+.flutter-plugins-dependencies
+example/.dart_tool/
+example/build/
+example/android/
+example/ios/
+example/assets/
+example/pubspec.lock
+tool/

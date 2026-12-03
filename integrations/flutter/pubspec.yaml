@@ -1,0 +1,31 @@
+name: gridpin
+description: >-
+  Offline geocoding for Flutter: an address to a point and back from a country or city file on the device, with no
+  network and no API key. Android and iOS.
+version: 0.1.0
+homepage: https://gridpin.dev/flutter-geocoding
+repository: https://github.com/gridpin/gridpin
+issue_tracker: https://gridpin.dev/support
+topics: [geocoding, offline, reverse-geocoding, maps, address]
+
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  ffi: ^2.1.0
+  path_provider: ^2.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        ffiPlugin: true
+      ios:
+        ffiPlugin: true

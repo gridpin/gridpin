@@ -46,6 +46,10 @@ make smoke
 
 If `cargo test` and `make smoke` pass locally, you are in good shape: CI runs the same on three operating systems.
 
+## Tests
+
+New behaviour comes with tests. When you add or change what GridPin does, add a test to the existing suite (`cargo test` for the engine, `pytest` for the tools and bindings) that fails without your change, and say in the pull request how you checked that it does. A pull request that changes behaviour without a test will be asked for one.
+
 ## Style
 
 - **Match the surrounding style.** The codebase predates a strict rustfmt profile; keep diffs minimal and consistent with neighboring code.

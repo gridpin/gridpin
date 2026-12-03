@@ -15,6 +15,9 @@
         <command>gridpin_udf.sh</command>
         <pool_size>4</pool_size>
         <command_termination_timeout>10</command_termination_timeout>
+        <!-- several queries at once share the pool of four: a query waits for a free process for at most this many seconds
+             (the default is 10, and a query that waited longer failed with TIMEOUT_EXCEEDED in a test with six at once) -->
+        <max_command_execution_time>600</max_command_execution_time>
         <!-- the first answer of a large sheet (US) comes after about 9 s while the sheet is read; the default read
              timeout is 10 000 ms, so allow a minute -->
         <command_read_timeout>60000</command_read_timeout>

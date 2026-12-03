@@ -1,6 +1,6 @@
 apiVersion: v2
 name: gridpin
-description: Offline geocoding server for Kubernetes, addresses to points and back without a network; one Deployment per country
+description: Self-hosted offline geocoding server for Kubernetes with Nominatim-compatible paths, addresses to points and back without a network or an API key; one Deployment per country
 type: application
 # The chart's own version; appVersion is the GridPin release whose images it runs.
 version: 0.2.2

@@ -1,0 +1,14 @@
+# engine binaries: built by build_binaries.sh (CI), shipped in the published package, not kept in git
+android/src/main/jniLibs/
+ios/Frameworks/
+.dart_tool/
+build/
+pubspec.lock
+.flutter-plugins
+.flutter-plugins-dependencies
+example/.dart_tool/
+example/build/
+# platform folders of the example are made by `flutter create` (CI); its assets are built, not kept
+example/android/
+example/ios/
+example/assets/

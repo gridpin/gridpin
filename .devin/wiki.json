@@ -1,0 +1,68 @@
+{
+  "repo_notes": [
+    {
+      "content": "GridPin is an offline geocoder: addresses to coordinates and back. One country is one file, called a sheet; a library or the command line opens it in milliseconds. There is no server to run, no API key and no rate limit, and geocoding queries never leave the machine. The only network use is downloading a sheet once from dl.gridpin.dev and checking it against the signed release. The engine is written in Rust and licensed Apache-2.0."
+    },
+    {
+      "content": "Do not list countries, sheet sizes or address counts from memory or from this repository's files: the list of countries lives at https://gridpin.dev/countries and changes with each release. Say 'one sheet per country' and point there. One sheet holds one country: the sheet is chosen by the country of the address."
+    },
+    {
+      "content": "Every answer carries precision (house, interp, street, city, ...), confidence and a weak flag. weak is true when the answer needs a check before use: city level, low confidence or a fuzzy street. Describe these fields exactly; do not turn them into a probability and do not state accuracy percentages or comparisons with other geocoders, because no such numbers are published in this repository."
+    },
+    {
+      "content": "The country sheets are free to download. The paid products (the gridpin-pro program, subscriptions and snapshots) are not in this repository; if they come up, call them paid and refer to https://gridpin.dev/pro and https://gridpin.dev/buy. Coverage is limited to the countries listed on the website: an address elsewhere gets no result, and that is expected behavior, not a bug."
+    },
+    {
+      "content": "Documentation for users is on https://gridpin.dev (guides by task, command reference at /cli). Prefer the repository README, docs-public/ and the per-package README files for facts about installation and usage."
+    }
+  ],
+  "pages": [
+    {
+      "title": "Overview",
+      "purpose": "What GridPin is, the idea of one sheet per country, how the parts fit together (engine, command line, Python package, DuckDB extension, MCP server, integrations) and where to start."
+    },
+    {
+      "title": "Engine and sheet format",
+      "purpose": "The Rust engine in gridpin/src: how a sheet is memory-mapped, how an address query is parsed and matched, and how precision, confidence and the weak flag are produced.",
+      "page_notes": [
+        {
+          "content": "Describe the behavior from the source. Do not quote accuracy figures."
+        }
+      ]
+    },
+    {
+      "title": "Command line and local server",
+      "purpose": "The gridpin command: query, reverse, batch, same, the sheet-as-a-table commands, and gridpin serve with its own JSON API and the Nominatim-compatible paths.",
+      "parent": "Overview"
+    },
+    {
+      "title": "Python package and C interface",
+      "purpose": "The Python package built from gridpin/ (module gridpin, sheets helper, pandas and geopy layers) and the C interface in gridpin-ffi that other language wrappers use."
+    },
+    {
+      "title": "DuckDB extension",
+      "purpose": "The DuckDB extension in duckdb-ext: loading a sheet and geocoding a column in SQL.",
+      "page_notes": [
+        {
+          "content": "State the lowest DuckDB version on which the community catalog installs the current build only if the README says it."
+        }
+      ]
+    },
+    {
+      "title": "MCP server for AI agents",
+      "purpose": "The gridpin-mcp server in mcp/: its tools (list_countries, download_sheet, geocode, reverse, batch, extract_addresses) and how an agent installs and uses it."
+    },
+    {
+      "title": "Integrations",
+      "purpose": "The packages under integrations/: LangChain, Spark, orchestrators, Node-RED, Home Assistant, QGIS, R, Java, Node, WebAssembly and the others; for each, what it does and where its README is."
+    },
+    {
+      "title": "Docker images and self-hosting",
+      "purpose": "The images and compose files under docker/: running the server, one country per image, and recipes for self-hosted stacks."
+    },
+    {
+      "title": "Building sheets and verifying releases",
+      "purpose": "How sheets are produced (prep/), the release registry gridpin/sheets.json and how verify_release.py checks a download against the signed release."
+    }
+  ]
+}

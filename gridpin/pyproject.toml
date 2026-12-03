@@ -12,7 +12,7 @@ license = { text = "Apache-2.0" }
 # Both go to .dist-info/licenses/ in the wheel and into the sdist: the Apache license, and the license
 # texts of the Rust libraries compiled into the extension module (`make third-party-licenses`).
 license-files = ["LICENSE", "THIRDPARTY.yml"]
-keywords = ["geocoding", "geocoder", "offline", "reverse-geocoding", "gis", "overture", "openstreetmap"]
+keywords = ["geocoding", "geocoder", "offline", "reverse-geocoding", "gis", "overture", "openstreetmap", "geocoding-api", "address-validation", "batch-geocoding", "self-hosted"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "License :: OSI Approved :: Apache Software License",
