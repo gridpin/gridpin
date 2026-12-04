@@ -86,6 +86,11 @@ jobs:
       - name: Engine for iOS (xcframework) and for the host (dylib)
         run: |
           sh integrations/flutter/build_binaries.sh ios
+          # the podspec force-loads these two slices by path
+          for s in ios-arm64 ios-arm64-simulator; do
+            test -f "integrations/flutter/ios/Frameworks/gridpin_ffi.xcframework/$s/libgridpin_ffi.a" \
+              || { echo "no slice $s:"; ls integrations/flutter/ios/Frameworks/gridpin_ffi.xcframework; exit 1; }
+          done
           echo "GRIDPIN_LIBRARY=$(sh integrations/flutter/build_binaries.sh macos | tail -1)" >> "$GITHUB_ENV"
       - name: Keep the iOS xcframework for the pub.dev package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
