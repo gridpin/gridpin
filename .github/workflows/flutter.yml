@@ -37,7 +37,7 @@ jobs:
           cargo install cargo-ndk --version 4.1.2 --locked
           sh integrations/flutter/build_binaries.sh android
           ls -l integrations/flutter/android/src/main/jniLibs/*/libgridpin_ffi.so
-      - uses: subosito/flutter-action@76c2bf6f95ed6458fd659a1bdb680a0f8df232dc # v2.23.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
@@ -93,7 +93,7 @@ jobs:
           name: flutter-ios-xcframework
           path: integrations/flutter/ios/Frameworks
           if-no-files-found: error
-      - uses: subosito/flutter-action@76c2bf6f95ed6458fd659a1bdb680a0f8df232dc # v2.23.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
