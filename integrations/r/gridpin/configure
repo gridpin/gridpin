@@ -35,7 +35,9 @@ if [ -f src/rust/vendor.tar.xz ]; then OFFLINE="--offline"; else OFFLINE=""; fi
 if [ "$1" = "--windows" ]; then
   TARGET="--target x86_64-pc-windows-gnu"
   LIBSUBDIR="x86_64-pc-windows-gnu/release"
-  NATIVE_LIBS="-lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll"
+  # The libraries `rustc --print native-static-libs` names for this target. synchronization (WaitOnAddress,
+  # WakeByAddress* of the std locks) is needed from Rust 1.100: without it every Windows build since Nov 2026 failed.
+  NATIVE_LIBS="-lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll -ldbghelp -lsynchronization"
   OUT=src/Makevars.win
 else
   TARGET=""

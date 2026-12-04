@@ -11,7 +11,8 @@
         ["OS=='win'", {
           "libraries": [
             "<(module_root_dir)/../../gridpin-ffi/target/release/gridpin_ffi.lib",
-            "kernel32.lib", "advapi32.lib", "ntdll.lib", "userenv.lib", "ws2_32.lib", "bcrypt.lib", "dbghelp.lib"
+            "kernel32.lib", "advapi32.lib", "ntdll.lib", "userenv.lib", "ws2_32.lib", "bcrypt.lib", "dbghelp.lib",
+            "synchronization.lib"
           ]
         }],
         ["OS!='win'", {
