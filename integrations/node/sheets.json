@@ -1,8 +1,8 @@
 {
  "_about": "Sheets of the release this engine ships with: size and SHA-256 from the signed sheets receipt (sheets-receipt.json, signed before the engine is built). The copies in gridpin-mcp, the QGIS plugin and the R package are checked equal to this file (tools/test_sheet_registry.py).",
- "release": "v0.11.0",
+ "release": "v0.12.0",
  "base_url": "https://dl.gridpin.dev",
- "receipt_sha256": "aef6c57dc5d05b9f87295978d9269650561c32c12b553dd576c88637f7f80a30",
+ "receipt_sha256": "5985eeeb1f12e0c49f04301b5aba66c239e9772249a7622a0861b0eb79e01c0b",
  "sheets": [
   {
    "code": "us",
@@ -102,6 +102,13 @@
    "name": "Belgium",
    "sha256": "5457fa289ee9d0918ba7786ca635db3123e0be2290d1f83aa35cdf57d3e7bab5",
    "size": 62069503
+  },
+  {
+   "code": "cz",
+   "file": "czechia.bin",
+   "name": "Czechia",
+   "sha256": "1c9cb0028a682ee8ea321a02ea71702d3ac4f25d5652b24dec90a367f5b5ae1c",
+   "size": 51774883
   }
  ]
 }

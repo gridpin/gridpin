@@ -7,7 +7,16 @@ An [MCP](https://modelcontextprotocol.io) server that lets an agent geocode addr
 No API key, no rate limit, and no query leaves the machine. The only network step is
 downloading a country sheet once, verified against the signed GridPin release.
 
-Countries (release v0.11.0): Australia, Belgium, Brazil, Canada, France, Germany, Italy, Mexico, Netherlands, New Zealand, Poland, Serbia, Spain, United States.
+Countries (release v0.11.0): Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, Netherlands, New Zealand, Poland, Serbia, Spain, United States.
+
+## Common tasks
+
+- **An MCP server for offline geocoding.** `uvx gridpin-mcp` gives an agent the tools `geocode`, `reverse`, `batch` and
+  `extract_addresses` over a local country file. Guide: <https://gridpin.dev/mcp-geocoding>
+- **Geocoding for AI agents with no API key.** There is no account, no key and no rate limit: the agent asks the
+  file on your machine, as many times as it needs. Countries: <https://gridpin.dev/countries>
+- **Addresses that must not leave the machine.** No query is sent anywhere; the only network step is the one-time
+  download of a country file. Guide: <https://gridpin.dev/geocoding-privacy>
 
 ## Add it to an agent
 
@@ -47,6 +56,17 @@ with the same `GRIDPIN_HOME` as the server; the tool then returns at once:
 ```console
 $ uvx --from gridpin-mcp gridpin-fetch fr
 ```
+
+One click, in a client with an install button (GitHub and PyPI do not open these links; the guide page at
+<https://gridpin.dev/mcp-geocoding> has them as buttons). Paste the link into the client's address bar or a browser:
+
+```text
+LM Studio  lmstudio://add_mcp?name=gridpin&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJncmlkcGluLW1jcCJdfQ%3D%3D
+Cursor     cursor://anysphere.cursor-deeplink/mcp/install?name=gridpin&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJncmlkcGluLW1jcCJdfQ%3D%3D
+VS Code    vscode:mcp/install?%7B%22name%22%3A%22gridpin%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22gridpin-mcp%22%5D%7D
+```
+
+Each opens the client, asks before it adds the server, and adds the same `uvx gridpin-mcp` entry as the JSON above.
 
 Step-by-step setup for agents (requirements, settings, verification): [llms-install.md](llms-install.md).
 

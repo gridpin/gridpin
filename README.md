@@ -2,7 +2,9 @@
 
 [![PyPI](https://img.shields.io/pypi/v/gridpin)](https://pypi.org/project/gridpin/)
 [![crates.io](https://img.shields.io/crates/v/gridpin)](https://crates.io/crates/gridpin)
+[![npm](https://img.shields.io/npm/v/gridpin)](https://www.npmjs.com/package/gridpin)
 [![DuckDB community extension](https://img.shields.io/badge/DuckDB-community%20extension-fff000)](https://duckdb.org/community_extensions/extensions/gridpin_ext)
+[![QGIS plugin](https://img.shields.io/badge/QGIS-plugin-589632)](https://plugins.qgis.org/plugins/gridpin_geocoder/)
 [![MCP server](https://img.shields.io/badge/MCP-server-blue)](https://gridpin.dev/mcp-geocoding)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23610378.svg)](https://doi.org/10.5281/zenodo.23610378)
@@ -10,7 +12,9 @@
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/gridpin/gridpin/blob/main/examples/colab_quickstart.ipynb)
 [![Live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://gridpin.streamlit.app)
 
-**A country in a file — offline forward and reverse geocoding.**
+**A free, open-source geocoder you run yourself — an offline alternative to a geocoding API. A country in a file, forward and reverse.**
+
+In place of a hosted service: [a free geocoding API on your own machine](https://gridpin.dev/free-geocoding-api) · [address validation](https://gridpin.dev/address-validation) · [batch geocoding of a CSV or Excel list](https://gridpin.dev/geocode-csv) · [geocoding in QGIS without a web service](https://gridpin.dev/qgis-geocoding). New to the subject: [what geocoding is](https://gridpin.dev/what-is-geocoding).
 
 ![GridPin demo: typo-tolerant forward and reverse geocoding in the terminal](docs-public/demo.gif)
 
@@ -32,11 +36,15 @@ g.geocode("1 rue de la Paix, Paris", 1)
 No install: [try it in Colab](https://colab.research.google.com/github/gridpin/gridpin/blob/main/examples/colab_quickstart.ipynb)
 — the Serbia sheet, forward, reverse and batch geocoding in five minutes.
 
-Countries: `us` `ca` `de` `fr` `it` `es` `au` `mx` `nl` `pl` `br` `rs` `nz` `be` (`gridpin-fetch --list`). For AI agents there is an
+Countries: `us` `ca` `de` `fr` `it` `es` `au` `mx` `nl` `pl` `br` `rs` `nz` `be` `cz` (`gridpin-fetch --list`). For AI agents there is an
 MCP server — `claude mcp add gridpin -- uvx gridpin-mcp`, details in [mcp/README.md](mcp/README.md).
+To ask an assistant about this repository itself, point it at `https://gitmcp.io/gridpin/gridpin` (MCP) or
+[DeepWiki](https://deepwiki.com/gridpin/gridpin).
 Everything after the download runs offline.
 
 If GridPin is useful to you, [a star on GitHub](https://github.com/gridpin/gridpin) helps other people find it.
+
+In your language: [Español](README.es.md) · [Português](README.pt.md) · [Deutsch](README.de.md) (machine translations of the quick start).
 
 **Ways to use it** — one engine and the same country files behind each:
 [CLI](https://gridpin.dev/docs#get-started) ·
@@ -64,7 +72,7 @@ If GridPin is useful to you, [a star on GitHub](https://github.com/gridpin/gridp
 [Rust](https://gridpin.dev/docs#rust).
 The whole list with what each one needs: [documentation](https://gridpin.dev/docs#ways).
 
-[GridPin](https://gridpin.dev) is an offline geocoder: a country in a data file, memory-mapped and ready in milliseconds, with no server, no database import, and no network. It resolves addresses to coordinates (forward) and coordinates to the nearest indexed address (reverse — approximate: streets are indexed by centroid, so each result carries its `distance_m`). On a single arm64 laptop core, measured on the France sheet: exact address lookups run at ~3,000/s, reverse geocoding at ~1,800/s, and typo-tolerant fuzzy matching much slower — tens of milliseconds per query, so batch it across cores when you feed it messy input. The engine and every query run fully offline — not a byte of what you geocode leaves your machine; the only network step is you downloading a sheet yourself, and a downloaded sheet carries no query data. Because you compute results locally from openly licensed data, you may store them forever, which hosted geocoding APIs typically forbid. If you have considered self-hosting Nominatim (a beefy server, days of import) or an on-prem geocoder license, the alternative here is: download one file, open it on any laptop.
+[GridPin](https://gridpin.dev) is a free, open-source offline geocoder you run yourself, in place of a geocoding API: a country in a data file, memory-mapped and ready in milliseconds, with no server, no database import, and no network. It resolves addresses to coordinates (forward) and coordinates to the nearest indexed address (reverse — approximate: streets are indexed by centroid, so each result carries its `distance_m`). On a single arm64 laptop core, measured on the France sheet: exact address lookups run at ~3,000/s, reverse geocoding at ~1,800/s, and typo-tolerant fuzzy matching much slower — tens of milliseconds per query, so batch it across cores when you feed it messy input. The engine and every query run fully offline — not a byte of what you geocode leaves your machine; the only network step is you downloading a sheet yourself, and a downloaded sheet carries no query data. Because you compute results locally from openly licensed data, you may store them forever, which hosted geocoding APIs typically forbid. If you have considered self-hosting Nominatim (a beefy server, days of import) or an on-prem geocoder license, the alternative here is: download one file, open it on any laptop.
 
 ## Install
 
@@ -288,6 +296,8 @@ independent reference coordinate (empty answers count as misses):
 | Brazil · health-facility register (as typed) | 1,000 | **36.8%** | 28.2% | 20.7% |
 | Canada · distorted addresses | 2,785 | **56.1%** | 45.2% | 32.7% |
 | Canada · radio-station sites (as recorded) | 1,000 | **39.5%** | 39.3% | 25.2% |
+| Czechia · distorted addresses | 2,000 | **79.5%** | 75.2% | 54.9% |
+| Czechia · charging stations and shops (as recorded) | 1,000 | **66.9%** | 65.9% | 61.1% |
 | Germany · distorted addresses | 2,000 | **82.1%** | 46.9% | 15.8% |
 | Germany · clean addresses | 2,000 | **82.8%** | 83.2% | 81.2% |
 | Mexico · distorted addresses | 2,000 | **24.1%** | 13.8% | 7.7% |
@@ -403,6 +413,7 @@ The engine is Apache-2.0. Each sheet carries the license of its source data:
 - **Belgium** — Bron: Digitaal Vlaanderen (Adressenregister, Modellicentie voor gratis hergebruik v1.0). Source : Service public de Wallonie (SPW) - ICAR - Points d'adresses (2026-11-25), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Brussels address register, Paradigm, CC0 1.0. Compiled as BeST Address by FPS BOSA, via Overture/OpenAddresses. Adapted by GridPin (normalized, filtered and re-keyed; names of the other national languages added); postal place names from GeoNames (CC BY 4.0).
 - **Brazil** — IBGE, CNEFE 2022, via Overture/OpenAddresses; public data, labelled CC0 by Overture. Address normalization applied.
 - **Canada** — Statistics Canada National Address Register under the [Statistics Canada Open Licence](https://www.statcan.gc.ca/en/terms-conditions/open-licence) (required notice: "Adapted from Statistics Canada, National Address Register, 2024. This does not constitute an endorsement by Statistics Canada of this product."); Adresses Québec (MRNF) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); Yukon civic addresses under the [Open Government Licence – Yukon](https://yukon.ca/en/your-government/open-government/open-government-licence-yukon) ("Contains information licensed under the Open Government Licence – Yukon"); all via Overture/OpenAddresses; settlement names from GeoNames (CC BY 4.0).
+- **Czechia** — © ČÚZK, 2026. RÚIAN address points (state of 2026-10-31), Český úřad zeměměřický a katastrální, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) under the [ČÚZK conditions for the provision of spatial data](https://cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/Podminky-poskytovani-prostorovych-dat-CUZK.aspx), via Overture and the ČÚZK address file. Adapted by GridPin (joined by address code, re-keyed, extra rows per house number form and per part of the municipality); settlement names from GeoNames (CC BY 4.0).
 - **France** — BAN, under [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
 - **Germany** — the surveying offices of 15 Länder via Overture, each under its own licence (mostly [Datenlizenz Deutschland – Namensnennung 2.0](https://www.govdata.de/dl-de/by-2-0)); the per-Land list with the attribution lines is in [ATTRIBUTIONS.md](ATTRIBUTIONS.md). Bavaria: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, 3D building models (LoD2), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); no postcodes.
 - **Italy** — ANNCSU via Overture/OpenAddresses, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
@@ -410,7 +421,7 @@ The engine is Apache-2.0. Each sheet carries the license of its source data:
 - **Netherlands** — Nationaal Georegister (BAG) via Overture, under [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/).
 - **New Zealand** — "Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0." Toitū Te Whenua Land Information New Zealand (LINZ), NZ Addresses, via Overture/OpenAddresses, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Adapted by GridPin (normalized, filtered and re-keyed); place reference from GeoNames (CC BY 4.0).
 - **Poland** — "Source: Państwowy Rejestr Granic (PRG), address points, Główny Urząd Geodezji i Kartografii (GUGiK), geoportal.gov.pl." Adapted by GridPin. No licence is issued for this data and it is free to use; the law requires naming the source ([Prawo geodezyjne i kartograficzne](https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19890300163), art. 40c(3)). Known houses are derived from Overture places (CDLA-Permissive-2.0, Apache-2.0, CC0-1.0).
-- **Serbia** — RGZ via Overture, under [data.gov.rs Terms of use](https://data.gov.rs/sr/terms/); settlement-name aliases from GeoNames (CC BY 4.0).
+- **Serbia** — RGZ address register ([data.gov.rs](https://data.gov.rs/sr/datasets/adresni-registar/)) via Overture release 2026-06-17.0, under the [Serbian licence for open data](https://data.gov.rs/sr/terms/); settlement-name aliases from GeoNames (CC BY 4.0).
 - **Spain** — "Obra derivada de CartoCiudad CC-BY 4.0 scne.es" (Instituto Geográfico Nacional / CNIG) via Overture/OpenAddresses, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); address normalization applied.
 - **United States** — National Address Database (USDOT) and 19 state and county open datasets via Overture/OpenAddresses, each under its own permissive licence (U.S. Government work, CC0, PDDL, CC BY 4.0, open-data terms — listed per source in the sheet manifest); address ranges from U.S. Census Bureau TIGER/Line 2025 (U.S. Government work); postal codes from GeoNames (CC BY 4.0).
 - **POI layer** — Overture places, mixed permissive: CDLA-Permissive-2.0 (Meta, Microsoft, …), Apache-2.0 (Foursquare), CC0-1.0 (AllThePlaces).
@@ -422,6 +433,22 @@ All of these licenses let you **store geocoding results indefinitely**. This is 
 This also matters for GDPR: the addresses you geocode are often customer data, and with GridPin they never leave your infrastructure.
 
 ## Status & roadmap
+
+**v0.12.0: Czechia, and GridPin inside Flutter apps. Client update required.**
+
+- **Czechia** — `czechia.bin`, 52 MB, 3.02M addresses from Overture / RÚIAN (ČÚZK). Every house with both of its numbers (descriptive and orientation).
+- `cz_poi.bin` — the places of Czechia (Overture places), asked when the address answer is weak (`--poi`).
+- **Engine and output:**
+  - Czechia: the rules of the sheet — a house by either of its two numbers («1224/2»), «Praha 1» answered as the city, the «PSČ» and «č.p.» labels and «Česká republika» at the end read away.
+  - `gridpin slice`: a cut-out of a city knows the names the source gives its parts («…, Beograd» inside the Belgrade slice).
+  - `gridpin build --places` takes `--rules` and `--meta` (the passport's country, e.g. `world`) and refuses `--model`, `--rank` and `--mark` instead of dropping them.
+- **Integrations:**
+  - `gridpin` for Flutter on pub.dev: geocode and reverse inside an Android or iOS app, the sheet shipped as an asset.
+  - The R package and the Node module build on Windows again (Rust 1.100 links `synchronization`).
+  - Raycast extension: a new Sheets Folder takes effect at once.
+  - The README in Spanish, Portuguese and German (machine translation; the English one governs).
+  - `cargo binstall gridpin` takes the release archive instead of compiling.
+- The other address sheets are byte for byte those of v0.11.0.
 
 **v0.11.0: Belgium, and a server that says nothing instead of a doubtful address. Client update required.**
 

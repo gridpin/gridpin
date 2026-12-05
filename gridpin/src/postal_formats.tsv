@@ -19,3 +19,4 @@ mx	{street} {number}, {neighborhood}\n{postcode} {city}, {region}
 pl	{street} {number}\n{postcode} {city}	99-999
 nz	{number} {street}\n{city} {postcode}
 be	{street} {number}\n{postcode} {city}
+cz	{street} {number}\n{postcode} {city}	999 99

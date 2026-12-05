@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What it takes to run your own geocoder: Nominatim, Photon, Pelias, addok and GridPin</title>
+<meta name="description" content="Software, memory, disk and data that Nominatim, Photon, Pelias, addok and GridPin ask for, as each project&#x27;s own documentation states them, with a link and a reading date in every cell.">
+<link rel="canonical" href="https://gridpin.github.io/gridpin/">
+<style>:root{--bg:#fff;--fg:#1d2330;--mut:#566074;--line:#d9deea;--link:#0b5cad}
+@media (prefers-color-scheme:dark){:root{--bg:#10141c;--fg:#e6e9f0;--mut:#9aa4b8;--line:#2a3142;--link:#6cb2ff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 48px}h1{font-size:1.7rem}h2{margin-top:2rem}a{color:var(--link)}
+.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;text-align:left}th{background:rgba(127,127,127,.12)}
+.small{color:var(--mut);font-size:.9rem}</style>
+</head>
+<body>
+<main>
+<h1>What it takes to run your own geocoder</h1>
+<p>Software, memory, disk and data for the self-hosted geocoders, as each project&#x27;s own documentation states them. Every cell links to the page it comes from and gives the day it was read.</p>
+<p class="small">This is a list of requirements, not a comparison of answers. GridPin does not publish quality comparisons on this page, and the figures in the other columns are the projects&#x27; own.</p>
+<h2>What each project asks for</h2>
+<div class="table-wrap"><table>
+<tr><th>Project</th><th>Software it needs</th><th>Memory, disk and time the project states</th><th>Where its data comes from</th><th>Area it covers</th></tr>
+<tr><td><b><a href="https://github.com/osm-search/Nominatim">Nominatim</a></b></td><td>PostgreSQL 13+, PostGIS 3.0+ (3.2+ strongly recommended), osm2pgsql 1.8+, Python 3.9+ and a list of Python libraries. <a href="https://nominatim.org/release-docs/latest/admin/Installation/">source</a>, read 2026-12-02</td><td>A minimum of 2 GB of RAM or the installation fails. For a full planet import, 128 GB of RAM or more is strongly recommended and at least 1 TB of disk; the import takes around 2.5 days, 4-5 days on traditional SSDs. <a href="https://nominatim.org/release-docs/latest/admin/Installation/">source</a>, read 2026-12-02</td><td>OpenStreetMap data. <a href="https://github.com/osm-search/Nominatim#readme">source</a>, read 2026-12-02</td><td>The installation page is written for a full planet import; it gives no figure for smaller areas. <a href="https://nominatim.org/release-docs/latest/admin/Installation/">source</a>, read 2026-12-02</td></tr>
+<tr><td><b><a href="https://github.com/komoot/photon">Photon</a></b></td><td>Java 21+. OpenSearch 3.x is needed only if you use an external database instead of the embedded server. <a href="https://github.com/komoot/photon#readme">source</a>, read 2026-12-02</td><td>A planet-wide database needs about 95 GB of disk (as of 2026, growing about 10% a year). At least 64 GB of RAM is recommended; less is possible with a larger heap. <a href="https://github.com/komoot/photon#readme">source</a>, read 2026-12-02</td><td>OpenStreetMap data; the import is built upon Nominatim. <a href="https://github.com/komoot/photon#readme">source</a>, read 2026-12-02</td><td>Database dumps, updated weekly, for the world and for selected countries. <a href="https://github.com/komoot/photon#readme">source</a>, read 2026-12-02</td></tr>
+<tr><td><b><a href="https://github.com/pelias/pelias">Pelias</a></b></td><td>Node.js 22+, Elasticsearch 7.5+ (8 is supported), SQLite 3.11+ and Libpostal (about 4 GB of disk for its data). <a href="https://github.com/pelias/documentation/blob/master/requirements.md">source</a>, read 2026-12-02</td><td>A full planet build is over 600 million documents and about 450 GB in Elasticsearch; 600 GB across the cluster is a good minimum for importing, and a 36-core machine completes a build in about 16 hours. <a href="https://github.com/pelias/documentation/blob/master/full_planet_considerations.md">source</a>, read 2026-12-02</td><td>Importers for OpenAddresses, Who&#x27;s on First, OpenStreetMap and Geonames, among others; the licence differs per source. <a href="https://github.com/pelias/documentation/blob/master/data-sources.md">source</a>, read 2026-12-02</td><td>From a small city to the whole planet; small cities should work on modest personal computers. <a href="https://github.com/pelias/documentation/blob/master/full_planet_considerations.md">source</a>, read 2026-12-02</td></tr>
+<tr><td><b><a href="https://github.com/addok/addok">addok</a></b></td><td>Python 3.9 to 3.14 and Redis 7.2 to 8.0. <a href="https://addok.readthedocs.io/en/latest/install/">source</a>, read 2026-12-02</td><td>The installation page gives no figure. <a href="https://addok.readthedocs.io/en/latest/install/">source</a>, read 2026-12-02</td><td>Your own address data: the engine indexes what you import. <a href="https://github.com/addok/addok#readme">source</a>, read 2026-12-02</td><td>Whatever data you import. <a href="https://github.com/addok/addok#readme">source</a>, read 2026-12-02</td></tr>
+<tr><td><b><a href="https://gridpin.dev/">GridPin</a></b></td><td>The Python package (<code>pip install gridpin</code>) or one program, and a country file. No database and no search server.</td><td>One memory-mapped file per country: 15 countries, from 29 MB (New Zealand) to 1.45 GB (United States). No memory figure is given here, because it has not been measured on every country.</td><td>Overture Maps open data. Each source keeps its own licence; the attributions list them.</td><td>15 countries, one file each (places and regions are separate optional files), and nothing outside them.</td></tr>
+</table></div>
+
+<h2>Where GridPin asks for less, and where it gives less</h2>
+<ul>
+<li>Only 15 countries have a file. A project that builds from OpenStreetMap or from your own data can cover any area.</li>
+<li>A file is a release, not a live service: its data changes when a new release is published, not continuously. Nominatim and Photon can take continuous updates.</li>
+<li>Named places (stations, museums, shops) come as a separate optional layer, not inside the address file.</li>
+<li>It does not return OpenStreetMap object ids or polygons. With <code>gridpin serve --ids</code> it writes made-up ids for programs that insist on them.</li>
+<li>It is a geocoder only: no routing and no map tiles.</li>
+</ul>
+
+<p class="small">Figures change from release to release: check the source before you plan hardware. If a cell is wrong, write to contact@gridpin.dev and it will be corrected. The same page on the project's own site, with the programs that can use a
+self-hosted server: <a href="https://gridpin.dev/self-hosted-geocoder-requirements">gridpin.dev</a>,
+<a href="https://gridpin.dev/works-with">works with</a>.</p>
+</main>
+</body>
+</html>

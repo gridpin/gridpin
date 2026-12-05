@@ -41,6 +41,7 @@ from ca_provinces import GEONAMES_ADMIN1_TO_PROVINCE
 from mx_states import GEONAMES_ADMIN1_TO_STATE, OVERTURE_STATE_TO_CODE
 from us_umbrella import attach_umbrella
 import be_best
+import cz_ruian
 
 # Per-country upstream provider + license for Overture ADDRESSES. Verified against the
 # official Overture attribution page (docs.overturemaps.org/attribution/, 2026-07) — NOT a
@@ -106,6 +107,12 @@ ADDRESS_LICENSE = {
                        "(ICAR), Paradigm (Brussels address register), via OpenAddresses and the BOSA files",
            "license": "mixed permissive: Modellicentie voor gratis hergebruik v1.0 (Flanders), CC BY 4.0 (Wallonia, "
                       "BOSA), CC0 1.0 (Brussels)"},
+    # CZ: RÚIAN of ČÚZK, one Overture dataset taken from the register directly, plus the ČÚZK address file of the same
+    # register for the number kind and the parts of the towns (prep/cz_ruian.py). Terms read at ČÚZK on 2026-12-03:
+    # CC BY 4.0 with four duties of its own (metadata with the data, a link to the terms, "ČÚZK, <year>", the changes).
+    "cz": {"provider": "Český úřad zeměměřický a katastrální (ČÚZK), RÚIAN address points, via Overture Maps and the "
+                       "ČÚZK address file",
+           "license": "CC BY 4.0 with the ČÚZK conditions for the provision of spatial data"},
 }
 S3 = f"s3://overturemaps-us-west-2/release/{RELEASE}/theme=addresses/type=*/*.parquet"
 
@@ -143,6 +150,9 @@ NZ_DATASETS = ("nz/countrywide",)
 # BE: the release pinned by the owner and the three BeST datasets (7 007 981 rows, 2026-11-27).
 BE_RELEASE = "2026-11-18.0"
 BE_DATASETS = ("be/bru/bosa-region-brussels-fr", "be/vlg/bosa-region-flanders-nl", "be/wal/bosa-region-wallonia-fr")
+# CZ: the release pinned by the owner and the one ČÚZK dataset (3 022 663 rows, 2026-12-03).
+CZ_RELEASE = "2026-11-18.0"
+CZ_DATASETS = ("ČÚZK",)
 US_STATES = (
     "AK", "AL", "AR", "AZ", "CA", "CO", "CT", "DC", "DE", "FL", "GA", "HI", "IA", "ID", "IL", "IN",
     "KS", "KY", "LA", "MA", "MD", "ME", "MI", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NH", "NJ",
@@ -195,6 +205,8 @@ def release_for_country(cc: str) -> str:
         return NZ_RELEASE
     if cc.lower() == "be":
         return BE_RELEASE
+    if cc.lower() == "cz":
+        return CZ_RELEASE
     return DE_RELEASE if cc.lower() == "de" else RELEASE
 
 
@@ -217,6 +229,9 @@ BOUNDED_STORAGE = {
     "NZ": ("nz_build", 4, "4GiB"),
     # BE holds 7.0 M Overture rows joined to 7.2 M BOSA records in tables (prep/be_best.py).
     "BE": ("be_build", 8, "3GiB"),
+    # CZ holds 3.0 M Overture rows joined to the 3.0 M records of the ČÚZK file in tables (prep/cz_ruian.py): peak
+    # 3.0 GB resident in the dry run of 2026-12-03; 3 GiB is the owner's cap for one DuckDB.
+    "CZ": ("cz_build", 8, "3GiB"),
 }
 
 
@@ -369,6 +384,23 @@ def address_manifest(cc: str, geonames: bool = False, release: str | None = None
             "names of other languages and postal names added). "
             f"Via Overture Maps / OpenAddresses, release {selected_release}; postal place names (c) GeoNames (CC BY 4.0)"
         )
+    if country == "cz":
+        # The four duties of the ČÚZK conditions (read 2026-12-03): the metadata record of the dataset,
+        # a link to the conditions, "ČÚZK, <year>" by the year of the data, and what was changed.
+        result["attribution"] = (
+            f"© ČÚZK, {cz_ruian.RUIAN_DATE[:4]}. RÚIAN address points, state of {cz_ruian.RUIAN_DATE}, Český úřad "
+            "zeměměřický a katastrální, CC BY 4.0 under the ČÚZK conditions "
+            "(https://cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/"
+            "Podminky-poskytovani-prostorovych-dat-CUZK.aspx); dataset metadata "
+            f"{cz_ruian.METADATA_ID} ({cz_ruian.METADATA_URL}). "
+            "Modified by GridPin: joined by address code to the ČÚZK address file, re-keyed, extra rows per house number form and per part of the municipality. "
+            f"Via Overture Maps, release {selected_release}; place reference (c) GeoNames (CC BY 4.0)"
+        )
+        result["sources"] = (f"Overture Maps addresses, dataset ČÚZK (RÚIAN directly, not OpenAddresses); upstream: "
+                             f"{ADDRESS_LICENSE['cz']['provider']} ({ADDRESS_LICENSE['cz']['license']}); ČÚZK address "
+                             f"file of {cz_ruian.RUIAN_DATE}; settlement names: GeoNames (CC BY 4.0)")
+        result["metadata"] = {"id": cz_ruian.METADATA_ID, "url": cz_ruian.METADATA_URL,
+                              "ruian_date": cz_ruian.RUIAN_DATE, "ruian_sha256": cz_ruian.RUIAN_SHA256}
     if country == "nz":
         # The statement LINZ asks for adapted data, word for word from linz.govt.nz "Attributing LINZ data" (read
         # 2026-11-17), the CC BY 4.0 mark of modification, and the Overture route. GeoNames feeds the rule pack's place table.
@@ -552,6 +584,9 @@ def select_src_sql(cc: str, s3: str) -> str:
     if cc == "BE":
         # The rows come from the tables prep/be_best.py builds before this query (main): Overture joined to BOSA.
         return be_best.select_sql()
+    if cc == "CZ":
+        # The rows come from the tables prep/cz_ruian.py builds before this query (main): Overture joined to ČÚZK.
+        return cz_ruian.select_sql()
     if cc == "DE":
         city = "coalesce(address_levels[2].value, '')"
         province = "coalesce(address_levels[1].value, '')"
@@ -991,6 +1026,9 @@ def main(argv: list[str] | None = None) -> None:
     if cc == "BE":
         be_best.check_best()
         be_best.prepare(con, s3, BE_DATASETS)
+    if cc == "CZ":
+        cz_ruian.check_ruian()
+        cz_ruian.prepare(con, s3, CZ_DATASETS, CODE / "data" / BOUNDED_STORAGE["CZ"][0])
     try:
         if cc in STREAMED:
             # A view, not a table: both passes stream from S3 instead of holding the rows.
@@ -1096,6 +1134,9 @@ def main(argv: list[str] | None = None) -> None:
     if cc == "BE" and be_best.layout() == "z":
         # The names of the zone are the second names of the commune (prep/be_best.py); "pc<code>" keeps zones apart.
         prov_alias = NORM.format(col="provincia")
+    if cc == "CZ" and cz_ruian.layout() != "m":
+        # "ob<code>|<other names>": the other names of the municipality are its second names (prep/cz_ruian.py).
+        prov_alias = NORM.format(col="provincia")
     # For Italy the commune key also includes a 0.5-deg geo cell, and the ORIGINAL justification
     # for it — "the Overture province is almost always empty for IT" — is FALSE. Measured against
     # the source on 2026-07-29 (release 2026-06-17.0): every one of the 25 898 743 Italian address
@@ -1144,6 +1185,12 @@ def main(argv: list[str] | None = None) -> None:
         metrics.update(be)
         metrics["rows_src"] = be["rows_overture"]
         metrics["rows_dropped"] = be["rows_overture"] - be["rows_current"]
+    if cc == "CZ":
+        cz = cz_ruian.stats(con)
+        # rows of the sheet include the extra forms of a house; the address count is the houses
+        metrics.update(cz)
+        metrics["rows_src"] = cz["rows_overture"]
+        metrics["rows_dropped"] = cz["rows_overture"] - cz["houses"]
     if umbrella_stats is not None:
         metrics.update(umbrella_stats)  # rows_nocity_src, umbrella_filled, umbrella_cross_state
     if cc == "PL":

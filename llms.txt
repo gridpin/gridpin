@@ -1,0 +1,32 @@
+# GridPin
+
+> Offline forward and reverse geocoder: one memory-mapped file ("sheet") per country, a Rust engine with a Python package, a CLI, a DuckDB extension and an MCP server for AI agents. Built from Overture Maps open data, Apache-2.0. No server, no API key, no rate limit; geocoding queries never leave the machine.
+
+Countries: Australia (au), Belgium (be), Brazil (br), Canada (ca), Czechia (cz), France (fr), Germany (de), Italy (it), Mexico (mx), Netherlands (nl), New Zealand (nz), Poland (pl), Serbia (rs), Spain (es), United States (us).
+
+Fastest path:
+
+- Python: `pip install gridpin gridpin-mcp`, then `gridpin-fetch fr` downloads the France sheet and verifies it against the signed release; `gridpin.Geocoder(path).geocode("1 rue de la Paix, Paris", 1)`.
+- AI agents (MCP): `uvx gridpin-mcp`; tools `list_countries`, `download_sheet`, `geocode`, `reverse`, `batch`, `extract_addresses`.
+- DuckDB 1.5.6+ (older DuckDB versions install an older build): `INSTALL gridpin_ext FROM community; LOAD gridpin_ext; SELECT gridpin_load('france.bin'); SELECT gridpin_geocode(address) FROM t;`
+- Live demo, nothing to install: https://gridpin.streamlit.app (runs on Streamlit's server; installed locally, queries never leave the machine).
+- CLI: `gridpin query france.bin "1 rue de la Paix Paris" -k 3`, `gridpin reverse france.bin 48.8686 2.3305`, `gridpin batch france.bin in.jsonl out.jsonl` (a `.csv` or `.tsv` comes back with `gp_*` columns), `gridpin same usa.bin "<a>" "<b>"` (are two strings the same address?).
+- Local server: `gridpin serve usa.bin` answers `/v1/geocode` and Nominatim-compatible `/search`, `/reverse`, `/status` on 127.0.0.1:8080.
+- The sheet as a table (0.9.0+): `gridpin list` (a street, a postcode, a circle, a box, a polygon), `gridpin export`, `gridpin sample --n 1000 --seed 7`, `gridpin stats`; CSV, JSONL, GeoJSON, GPX, the sheet's licence first. Your own files: `gridpin nearest`, `gridpin join`, `gridpin distance` (pairs or a matrix, 0.10.0+), `--aliases`; `batch --columns` for addresses already split into fields; the server also answers `/maps/api/geocode/json` in Google's format.
+- pandas: `pip install "gridpin[pandas]"`, `gridpin.sheets.fetch("us")`, `gridpin.geocode_df(...)` (adds the same `gp_*` columns as the CSV path).
+
+Every result carries `precision` (house, interp, street, city, ...), `confidence` and `weak` (true when the answer needs a check before use: city level, low confidence or a fuzzy street); reverse results carry `distance_m` and are approximate. One sheet holds one country: pick the sheet by the address's country.
+
+Markdown copies: every page of the site has one at /md/<page>.md (the home page is index.md), and the main guides are in one file, /llms-full.txt. The page's `<head>` names its copy. A program that fetches with Python's standard `urllib` gets a 403 from the site's bot check: send your own `User-Agent` header (any name that says what the program is).
+
+## Docs
+
+- [README](https://raw.githubusercontent.com/gridpin/gridpin/main/README.md): install, quick start, CLI, Python, DuckDB, verifying a release, licensing
+- [MCP server and sheet downloads](https://raw.githubusercontent.com/gridpin/gridpin/main/mcp/README.md): agent setup, tools, `gridpin-fetch`
+- [Documentation page](https://gridpin.dev/docs): grouped by task — geocoding, the answer, your data, running a server, integrations, publishing, data and plans
+- [Command reference](https://gridpin.dev/cli): every gridpin command with its arguments and flags, from the program's own help
+- [Benchmark](https://raw.githubusercontent.com/gridpin/gridpin/main/docs-public/BENCHMARK.md): how quality is measured against Nominatim and Photon, with the numbers
+
+## Optional
+
+- [Full index with every guide and country](https://gridpin.dev/llms.txt)

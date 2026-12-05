@@ -1,11 +1,11 @@
 #!/bin/sh
 # GridPin on a clean Linux machine, in one command (as root, Debian 12+ or Ubuntu 22.04+):
-#   curl -fsSL https://raw.githubusercontent.com/gridpin/gridpin/v0.11.0/docker/public/install.sh | sh -s -- us geo.example.com
+#   curl -fsSL https://raw.githubusercontent.com/gridpin/gridpin/v0.12.0/docker/public/install.sh | sh -s -- us geo.example.com
 # Installs Docker from the distribution's own repository, takes the files of docker/public at the release tag
 # below, checks each against its SHA-256, and runs setup.sh (key, memory check, GridPin behind Caddy).
 # Nothing else is downloaded; the files go to /opt/gridpin.
 set -eu
-REF=${GRIDPIN_REF:-v0.11.0}
+REF=${GRIDPIN_REF:-v0.12.0}
 BASE=${GRIDPIN_BASE:-https://raw.githubusercontent.com/gridpin/gridpin/$REF/docker/public}
 DIR=${GRIDPIN_DIR:-/opt/gridpin}
 # SHA-256 of the files at $REF (tools/test_docker_public.py holds them equal to the tree)
@@ -13,7 +13,7 @@ FILES='
 76fa660d91fab602a83e0a7e4e2cbf232d8cddd2a744aa166680227cd4d6264d compose.yaml
 58b9ba62db38eccb6d08d62efa017c771c713bf74f47bb29a4427fc638335bcd Caddyfile
 cea1a6ffbd6d18710f51e6459abcafe60a7bbeec7189ea436cb47e56c88b222f setup.sh
-6ff2d9bc133d794bee4ffdfbeed15e0563b9ca2aaccb8e3439ea7efe3eb1b0f0 sheet-memory.txt
+bc5675fe2199af554494bb2e159a8395a0b816e9650b2fe6a887a356e303b199 sheet-memory.txt
 '
 
 [ "$(id -u)" = 0 ] || { echo "install: run as root (sudo sh install.sh ...)" >&2; exit 2; }

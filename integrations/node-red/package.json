@@ -1,6 +1,6 @@
 {
   "name": "@gridpin/node-red-gridpin",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Offline geocoding in Node-RED: a node that asks a local GridPin server (gridpin serve), no API key, no cloud",
   "license": "Apache-2.0",
   "keywords": [

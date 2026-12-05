@@ -867,3 +867,104 @@ fn keep_input_writes_the_table_whose_hash_the_passport_names() {
         .unwrap()
         .starts_with("name,lat,lon"));
 }
+
+/// A places sheet carries the passport's country and the rules it is given, and the keys
+/// of the parser are refused, not dropped. Twice the world sheet of 0.11.0 was rebuilt by hand because the build wrote
+/// `country = own` and no rules section; one's own places with no keys stay as they were.
+#[test]
+fn build_places_takes_the_country_and_the_rules_and_refuses_what_it_does_not_do() {
+    let dir = Scratch::dir("places-bl119");
+    let table = dir.join("w.csv");
+    std::fs::write(
+        &table,
+        "name,lat,lon,group,code,aliases\nLyon,45.7600,4.8400,FR-ARA,,Lione\n",
+    )
+    .unwrap();
+    let rules = dir.join("rules");
+    std::fs::create_dir_all(&rules).unwrap();
+    std::fs::write(rules.join("noise.tsv"), "hereabouts\n").unwrap();
+    let manifest = dir.join("world.json");
+    std::fs::write(&manifest, r#"{"country": "world"}"#).unwrap();
+    let passport = |sheet: &Path| -> serde_json::Value {
+        serde_json::from_str(&ok(run(&["meta", sheet.to_str().unwrap(), "--json"]))).unwrap()
+    };
+
+    // one's own places, no keys: `own`, `poi`, no rules section — as before
+    let own = dir.join("own.bin");
+    let o = run(&[
+        "build",
+        "--places",
+        table.to_str().unwrap(),
+        own.to_str().unwrap(),
+    ]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(!String::from_utf8_lossy(&o.stderr).contains("rules-in-data"));
+    let m = passport(&own);
+    assert_eq!(
+        (m["country"].as_str(), m["layer"].as_str()),
+        (Some("own"), Some("poi")),
+        "{m}"
+    );
+
+    // the world sheet: the country of the manifest, the license of the flag, the rules of the folder
+    let world = dir.join("world.bin");
+    let o = run(&[
+        "build",
+        "--places",
+        table.to_str().unwrap(),
+        world.to_str().unwrap(),
+        "--license",
+        "ODbL-1.0 (test)",
+        "--rules",
+        rules.to_str().unwrap(),
+        "--meta",
+        manifest.to_str().unwrap(),
+    ]);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(o.status.success(), "{err}");
+    assert!(
+        err.contains("rules-in-data: 1 entries"),
+        "no rules section: {err}"
+    );
+    let m = passport(&world);
+    assert_eq!(m["country"].as_str(), Some("world"), "{m}");
+    assert_eq!(m["layer"].as_str(), Some("poi"), "{m}");
+    assert_eq!(m["license"].as_str(), Some("ODbL-1.0 (test)"), "{m}");
+    assert_eq!(m["places_title"].as_str(), Some("w"), "{m}");
+    // the sheet still answers its town as a place (asked after an address sheet it lacks)
+    let (_town_dir, town, _own) = sheets("bl119");
+    let h = query(&town, "Lyon", &["--also-after", world.to_str().unwrap()])
+        .expect("Lyon from the world sheet");
+    assert!((h["lat"].as_f64().unwrap() - 45.76).abs() < 1e-3, "{h}");
+
+    // a manifest may not turn a places sheet into an address sheet
+    let bad = dir.join("bad.json");
+    std::fs::write(&bad, r#"{"country": "world", "layer": "addresses"}"#).unwrap();
+    let o = run(&[
+        "build",
+        "--places",
+        table.to_str().unwrap(),
+        dir.join("bad.bin").to_str().unwrap(),
+        "--meta",
+        bad.to_str().unwrap(),
+    ]);
+    assert!(!o.status.success() && String::from_utf8_lossy(&o.stderr).contains("poi"));
+    assert!(!dir.join("bad.bin").exists());
+
+    // the parser's keys are refused beside --places, not taken and dropped
+    for (flag, value) in [("--model", "m.bin"), ("--rank", "r.bin"), ("--mark", "x")] {
+        let o = run(&[
+            "build",
+            "--places",
+            table.to_str().unwrap(),
+            dir.join("x.bin").to_str().unwrap(),
+            flag,
+            value,
+        ]);
+        assert!(!o.status.success(), "{flag} was taken beside --places");
+        assert!(
+            String::from_utf8_lossy(&o.stderr).contains("cannot be used with"),
+            "{flag}"
+        );
+    }
+}

@@ -159,7 +159,7 @@ pub fn rows_keeping(
 
 /// Build `out` from the friendly table `input`; returns the number of places.
 pub fn build(input: &Path, out: &Path, license: Option<&str>) -> Result<usize> {
-    build_keeping(input, out, license, false, None).map(|(n, _)| n)
+    build_keeping(input, out, license, false, None, None, None).map(|(n, _)| n)
 }
 
 /// `build` with `first_wins` (see `rows_keeping`); returns the places and the names left out.
@@ -186,7 +186,31 @@ pub fn build_keeping(
     license: Option<&str>,
     first_wins: bool,
     keep_input: Option<&Path>,
+    rules: Option<&Path>,
+    meta: Option<&Path>,
 ) -> Result<(usize, usize)> {
+    // `--meta` goes over the passport below (the world sheet of towns is `country = world`); read before any file is
+    // written, so a bad manifest leaves nothing behind (the passport used to be always `own`)
+    let over = match meta {
+        None => serde_json::Map::new(),
+        Some(p) => {
+            let raw: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(p)
+                    .with_context(|| format!("--meta: cannot read {}", p.display()))?,
+            )
+            .with_context(|| format!("--meta: {} is not valid JSON", p.display()))?;
+            let obj = raw
+                .as_object()
+                .with_context(|| format!("--meta: {} must be a JSON object", p.display()))?
+                .clone();
+            if let Some(layer) = obj.get("layer") {
+                if layer.as_str() != Some("poi") {
+                    bail!("--places builds a sheet of places: its layer is `poi`, not {layer}");
+                }
+            }
+            obj
+        }
+    };
     // the table is the user's only copy: a sheet written over it (or a helper file of the build) would destroy it
     let kept = keep_input.map(Path::to_path_buf);
     for (path, what) in kept
@@ -238,15 +262,20 @@ pub fn build_keeping(
             w.write_record([&r[0], &r[1], &r[2], "0", "", "", &r[6], &r[5], &r[3], &r[4]])?;
         }
         w.flush()?;
-        let meta = serde_json::json!({
+        let mut meta = serde_json::json!({
             "country": "own",
             "layer": "poi",
             "license": license.unwrap_or("the owner's own data"),
             "source_release": format!("{} ({} places)", input.file_name().and_then(|s| s.to_str()).unwrap_or(""), places.len()),
             "places_title": title,
         });
+        if let Some(obj) = meta.as_object_mut() {
+            for (k, v) in &over {
+                obj.insert(k.clone(), v.clone());
+            }
+        }
         std::fs::File::create(&meta_path)?.write_all(meta.to_string().as_bytes())?;
-        crate::builder::build(&csv_path, out, None, None, None, None, Some(&meta_path))?;
+        crate::builder::build(&csv_path, out, None, None, rules, None, Some(&meta_path))?;
         // the sheet's passport names the hash of this file (input_blake2b256), not of the friendly table: a signed
         // snapshot of the release's inputs needs these bytes (29.11.2026, RP-2: the world sheet of places)
         if let Some(keep) = keep_input {

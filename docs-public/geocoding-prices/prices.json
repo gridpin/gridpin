@@ -1,0 +1,272 @@
+{
+ "read": "2026-12-03",
+ "rows": [
+  {
+   "service": "Esri ArcGIS Location Platform",
+   "plan": "Geocoding (not stored)",
+   "unit": "geocode",
+   "free": "20,000 free per month",
+   "price": "$0.50 per 1,000 geocodes after the free 20,000",
+   "storage": "Storing results is priced separately (next row).",
+   "url": "https://location.arcgis.com/pricing/",
+   "read": "2026-12-02",
+   "calc": {
+    "free": 20000,
+    "tiers": [
+     [
+      null,
+      0.5
+     ]
+    ]
+   },
+   "note": "",
+   "source_url": "https://location.arcgis.com/pricing/"
+  },
+  {
+   "service": "Esri ArcGIS Location Platform",
+   "plan": "Geocoding (stored, forStorage=true)",
+   "unit": "geocode",
+   "free": "none listed",
+   "price": "$4.00 per 1,000 geocodes",
+   "storage": "The page prices \"Store or persist geocoding service results\" separately, for requests made with forStorage=true.",
+   "url": "https://location.arcgis.com/pricing/",
+   "read": "2026-12-02",
+   "calc": {
+    "free": 0,
+    "tiers": [
+     [
+      null,
+      4.0
+     ]
+    ]
+   },
+   "note": "",
+   "source_url": "https://location.arcgis.com/pricing/"
+  },
+  {
+   "service": "Geoapify",
+   "plan": "Free and API 10",
+   "unit": "credit (1 credit per geocoding request)",
+   "free": "3,000 credits per day",
+   "price": "Free $0; API 10 $59 per month for 10,000 credits per day; API 25 $109 per month for 25,000 credits per day",
+   "storage": "The pricing page does not say.",
+   "url": "https://www.geoapify.com/pricing/",
+   "read": "2026-12-02",
+   "calc": null,
+   "note": "",
+   "source_url": "https://www.geoapify.com/pricing/"
+  },
+  {
+   "service": "Google Maps Platform",
+   "plan": "Geocoding API",
+   "unit": "request",
+   "free": "10,000 requests per month",
+   "price": "$5.00 per 1,000 up to 100,000 requests; $4.00 to 500,000; $3.00 to 1,000,000; $1.50 to 5,000,000; $0.38 above",
+   "storage": "Latitude and longitude may be cached for up to 30 consecutive calendar days, then deleted; the place ID may be kept indefinitely (policies page).",
+   "url": "https://developers.google.com/maps/billing-and-pricing/pricing",
+   "read": "2026-12-02",
+   "calc": {
+    "free": 10000,
+    "tiers": [
+     [
+      100000,
+      5.0
+     ],
+     [
+      500000,
+      4.0
+     ],
+     [
+      1000000,
+      3.0
+     ],
+     [
+      5000000,
+      1.5
+     ],
+     [
+      null,
+      0.38
+     ]
+    ]
+   },
+   "note": "",
+   "source_url": "https://developers.google.com/maps/billing-and-pricing/pricing"
+  },
+  {
+   "service": "GridPin",
+   "plan": "Country files, free",
+   "unit": "none",
+   "free": "no limit on requests: the file runs on your machine",
+   "price": "$0 per request",
+   "storage": "Nothing to cache against: the answers are yours; the data of each country file keeps the licence of its source (see the attributions).",
+   "url": "https://gridpin.dev/",
+   "source_url": "https://gridpin.dev/",
+   "read": "2026-12-03"
+  },
+  {
+   "service": "LocationIQ",
+   "plan": "Free and Developer",
+   "unit": "request",
+   "free": "5,000 requests per day (free plan)",
+   "price": "Developer $100 per month for 25,000 requests per day",
+   "storage": "\"You can store response data forever. If you have a free account, you can cache API request-response pairs for upto 48 hours.\"",
+   "url": "https://locationiq.com/pricing",
+   "read": "2026-12-02",
+   "calc": null,
+   "note": "",
+   "source_url": "https://locationiq.com/pricing"
+  },
+  {
+   "service": "Mapbox",
+   "plan": "Permanent Geocoding API",
+   "unit": "request",
+   "free": "none listed; contact sales",
+   "price": "$5.00 per 1,000 from 1 to 500,000; $4.00 to 1,000,000; above that, contact sales",
+   "storage": "\"Permanently store forward and reverse search results, make batch geocoding requests, or both\", for your own personal or business use only.",
+   "url": "https://www.mapbox.com/pricing",
+   "read": "2026-12-02",
+   "calc": {
+    "free": 0,
+    "tiers": [
+     [
+      500000,
+      5.0
+     ],
+     [
+      1000000,
+      4.0
+     ]
+    ]
+   },
+   "note": "",
+   "source_url": "https://www.mapbox.com/pricing"
+  },
+  {
+   "service": "Mapbox",
+   "plan": "Temporary Geocoding API",
+   "unit": "request",
+   "free": "100,000 requests per month",
+   "price": "$0.75 per 1,000 from 100,001 to 500,000; $0.60 to 1,000,000; $0.45 to 5,000,000; above that, contact sales",
+   "storage": "Storing results is what the Permanent Geocoding API below is for.",
+   "url": "https://www.mapbox.com/pricing",
+   "read": "2026-12-02",
+   "calc": {
+    "free": 100000,
+    "tiers": [
+     [
+      500000,
+      0.75
+     ],
+     [
+      1000000,
+      0.6
+     ],
+     [
+      5000000,
+      0.45
+     ]
+    ]
+   },
+   "note": "",
+   "source_url": "https://www.mapbox.com/pricing"
+  },
+  {
+   "service": "Nominatim, the public service of the OpenStreetMap Foundation",
+   "plan": "Usage policy, not a price list",
+   "unit": "request",
+   "free": "free, within the policy: \"No heavy uses (an absolute maximum of 1 request per second)\"",
+   "price": "free",
+   "storage": "\"Results must be cached on your side.\"",
+   "url": "https://operations.osmfoundation.org/policies/nominatim/",
+   "read": "2026-12-02",
+   "calc": null,
+   "note": "",
+   "source_url": "https://operations.osmfoundation.org/policies/nominatim/"
+  },
+  {
+   "service": "OpenCage",
+   "plan": "Free trial and subscriptions",
+   "unit": "request",
+   "free": "2,500 requests per day, 1 per second, \"testing only\"",
+   "price": "X-Small €45 per month for 10,000 requests per day (\"about €0.15 per 1,000\"); Medium €450 for 125,000 per day (about €0.12); Large €900 for 300,000 per day (about €0.10)",
+   "storage": "Every plan, the trial included, lists \"store data permanently\".",
+   "url": "https://opencagedata.com/pricing",
+   "read": "2026-12-02",
+   "calc": null,
+   "note": "",
+   "source_url": "https://opencagedata.com/pricing"
+  },
+  {
+   "service": "Positionstack",
+   "plan": "Free, Basic, Professional, Business",
+   "unit": "request",
+   "free": "100 requests per month, non-commercial use",
+   "price": "Basic $9.99 per month for 100,000 requests, then $0.0003996 each; Professional $49.99 for 1,000,000, then $0.00019996 each; Business $99.99 for 3,000,000, then $0.00013332 each; yearly billing is lower",
+   "storage": "The terms say nothing about caching; they forbid you to \"reproduce, copy, modify, distribute\" the API data.",
+   "url": "https://positionstack.com/pricing",
+   "read": "2026-12-03",
+   "calc": null,
+   "note": "",
+   "source_url": "https://positionstack.com/pricing"
+  },
+  {
+   "service": "Radar",
+   "plan": "Core Maps (geocoding, autocomplete, static maps, routing)",
+   "unit": "API call",
+   "free": "none: \"Radar doesn't offer a free tier\"",
+   "price": "From $0.50 per 1,000 API calls; Premium Maps from $2.00",
+   "storage": "The pricing page does not say.",
+   "url": "https://radar.com/pricing",
+   "read": "2026-12-02",
+   "calc": null,
+   "note": "",
+   "source_url": "https://radar.com/pricing"
+  },
+  {
+   "service": "Stadia Maps",
+   "plan": "Free, Starter",
+   "unit": "credit",
+   "free": "200,000 credits per month; commercial use not allowed on the free plan",
+   "price": "Starter $20 per month for 1,000,000 credits, then 3 cents per 1,000 credits",
+   "storage": "The pricing page does not say. How many credits a geocode costs: see their page.",
+   "url": "https://stadiamaps.com/pricing/",
+   "read": "2026-12-02",
+   "calc": null,
+   "note": "",
+   "source_url": "https://stadiamaps.com/pricing/"
+  }
+ ],
+ "not_in_table": [
+  {
+   "service": "HERE",
+   "why": "the pricing page refuses a program that is not a browser; no sum could be read",
+   "url": "https://www.here.com/get-started/pricing"
+  },
+  {
+   "service": "TomTom",
+   "why": "the page text names volumes but no sums",
+   "url": "https://docs.tomtom.com/pricing/"
+  },
+  {
+   "service": "Azure Maps",
+   "why": "the sums on the page are filled in by a script and are not in its text",
+   "url": "https://azure.microsoft.com/en-us/pricing/details/azure-maps/"
+  },
+  {
+   "service": "AWS (Amazon Location Service)",
+   "why": "the sums for geocoding were not found in the page text; storing is priced by its own bucket",
+   "url": "https://aws.amazon.com/location/pricing/"
+  },
+  {
+   "service": "Geocodio",
+   "why": "the page text shows add-ons and plans for teams, not the price of a lookup, which a calculator script draws",
+   "url": "https://www.geocod.io/pricing/"
+  },
+  {
+   "service": "Smarty",
+   "why": "the text names a Professional plan and lookup volumes, with no sum per lookup",
+   "url": "https://www.smarty.com/pricing/us-rooftop-geocoding"
+  }
+ ]
+}

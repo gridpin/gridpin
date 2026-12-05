@@ -2,7 +2,9 @@
 
 [![PyPI](https://img.shields.io/pypi/v/gridpin)](https://pypi.org/project/gridpin/)
 [![crates.io](https://img.shields.io/crates/v/gridpin)](https://crates.io/crates/gridpin)
+[![npm](https://img.shields.io/npm/v/gridpin)](https://www.npmjs.com/package/gridpin)
 [![DuckDB community extension](https://img.shields.io/badge/DuckDB-community%20extension-fff000)](https://duckdb.org/community_extensions/extensions/gridpin_ext)
+[![QGIS plugin](https://img.shields.io/badge/QGIS-plugin-589632)](https://plugins.qgis.org/plugins/gridpin_geocoder/)
 [![MCP server](https://img.shields.io/badge/MCP-server-blue)](https://gridpin.dev/mcp-geocoding)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/gridpin/gridpin/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23610378.svg)](https://doi.org/10.5281/zenodo.23610378)
@@ -13,8 +15,9 @@
 Offline forward and reverse geocoding from a memory-mapped country file.
 *Off the grid. On the grid.*
 
-GridPin is an offline geocoder for Python, the command line, SQL and AI agents: it turns
-street addresses into coordinates and coordinates into street-level addresses.
+GridPin is a free, open-source geocoder you run yourself — an offline alternative to a geocoding API —
+for Python, the command line, SQL and AI agents: it turns street addresses into coordinates and
+coordinates into street-level addresses.
 No API key, no server, no database import, no per-request fees, and every geocoding query
 stays on your machine. After you install the package and download a sheet,
 GridPin makes no network requests.
@@ -24,7 +27,7 @@ pip install --upgrade gridpin
 ```
 
 The wheel contains the engine, not the data: **download a country sheet
-separately**. Free static sheets for Australia, Belgium, Brazil, Canada, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Poland, Serbia, Spain and the United States
+separately**. Free static sheets for Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Poland, Serbia, Spain and the United States
 are listed at <https://gridpin.dev/docs#delivery> — no account, no key, no
 sign-up.
 
@@ -68,6 +71,11 @@ g = gridpin.Geocoder("france.bin", poi="fr_poi.bin")
 - **Geocode addresses inside DuckDB.** `INSTALL gridpin_ext FROM community;` then `gridpin_geocode(address)` in SQL
   (DuckDB 1.5.6 or newer; older DuckDB versions install an older build).
   Guide: <https://gridpin.dev/duckdb-geocoding>
+- **A free geocoding API on your own machine.** `gridpin serve usa.bin` answers forward, reverse and batch
+  requests over HTTP on localhost: no sign-up, no key, no rate limit. Guide: <https://gridpin.dev/free-geocoding-api>
+- **Address validation without sending addresses out.** `gridpin exists spain.bin "Calle Gran Via 9999, Madrid"`
+  answers `no` with the reason (`number_not_on_street`); `gridpin batch … --with exists` checks a whole list.
+  Guide: <https://gridpin.dev/address-validation>
 - **Offline reverse geocoding at street level.** `g.reverse(lat, lon, 1)` returns the nearest indexed address with
   `distance_m`. Guide: <https://gridpin.dev/reverse-geocoding>
 - **Geocoding for AI agents with no API key.** `uvx gridpin-mcp` is an MCP server for offline geocoding.
@@ -77,9 +85,11 @@ g = gridpin.Geocoder("france.bin", poi="fr_poi.bin")
 
 The engine is written in Rust (the `gridpin` crate on crates.io) and reads one memory-mapped file per country.
 
-Country guides: [Australia](https://gridpin.dev/geocoding-australia), [Belgium](https://gridpin.dev/geocoding-belgium), [Brazil](https://gridpin.dev/geocoding-brazil), [Canada](https://gridpin.dev/geocoding-canada), [France](https://gridpin.dev/geocoding-france), [Germany](https://gridpin.dev/geocoding-germany), [Italy](https://gridpin.dev/geocoding-italy), [Mexico](https://gridpin.dev/geocoding-mexico), [the Netherlands](https://gridpin.dev/geocoding-netherlands), [New Zealand](https://gridpin.dev/geocoding-new-zealand), [Poland](https://gridpin.dev/geocoding-poland), [Serbia](https://gridpin.dev/geocoding-serbia), [Spain](https://gridpin.dev/geocoding-spain) and [the United States](https://gridpin.dev/geocoding-usa).
+Country guides: [Australia](https://gridpin.dev/geocoding-australia), [Belgium](https://gridpin.dev/geocoding-belgium), [Brazil](https://gridpin.dev/geocoding-brazil), [Canada](https://gridpin.dev/geocoding-canada), [Czechia](https://gridpin.dev/geocoding-czechia), [France](https://gridpin.dev/geocoding-france), [Germany](https://gridpin.dev/geocoding-germany), [Italy](https://gridpin.dev/geocoding-italy), [Mexico](https://gridpin.dev/geocoding-mexico), [the Netherlands](https://gridpin.dev/geocoding-netherlands), [New Zealand](https://gridpin.dev/geocoding-new-zealand), [Poland](https://gridpin.dev/geocoding-poland), [Serbia](https://gridpin.dev/geocoding-serbia), [Spain](https://gridpin.dev/geocoding-spain) and [the United States](https://gridpin.dev/geocoding-usa).
 
 If GridPin is useful to you, [a star on GitHub](https://github.com/gridpin/gridpin) helps other people find it.
+
+In your language: [Español](https://github.com/gridpin/gridpin/blob/main/README.es.md) · [Português](https://github.com/gridpin/gridpin/blob/main/README.pt.md) · [Deutsch](https://github.com/gridpin/gridpin/blob/main/README.de.md) (machine translations of the quick start).
 
 Three limits worth knowing before you build on this:
 

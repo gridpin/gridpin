@@ -66,7 +66,7 @@ enum Cmd {
         /// optional ranking weights (ml/rank_v0.bin)
         #[arg(long)]
         rank: Option<PathBuf>,
-        /// optional rules-in-data directory (TSV files)
+        /// optional rules-in-data directory (TSV files); with --places too (the world sheet of towns carries them)
         #[arg(long)]
         rules: Option<PathBuf>,
         /// optional watermark string to embed in the index (no-op without the watermark feature)
@@ -75,12 +75,13 @@ enum Cmd {
         #[arg(long, hide = !cfg!(feature = "watermark"))]
         mark: Option<String>,
         /// build manifest (JSON): provenance + country/layer identity -> SEC_META (v6+).
-        /// Distributed sheets MUST carry one; omitting it prints a loud warning.
+        /// Distributed sheets MUST carry one; omitting it prints a loud warning. With --places its keys go over the
+        /// places passport (`{"country": "world"}`); the layer stays `poi`
         #[arg(long)]
         meta: Option<PathBuf>,
         /// the input is a table of one's own places (name, lat, lon[, group][, code][, aliases]), not the
         /// builder's CSV; the sheet answers as `--also` (before the country's sheet) or as `--poi`
-        #[arg(long, conflicts_with_all = ["model", "rank", "rules", "meta"])]
+        #[arg(long, conflicts_with_all = ["model", "rank", "mark"])]
         places: bool,
         /// with --places: the license line the sheet carries (default "the owner's own data")
         #[arg(long, requires = "places")]
@@ -1372,13 +1373,16 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             first_wins,
             keep_input,
         } => {
-            let _ = (model, rank, rules, mark, meta);
+            // clap refuses --model, --rank and --mark beside --places: a places sheet has no parser of its own
+            debug_assert!(model.is_none() && rank.is_none() && mark.is_none());
             let (n, dropped) = gridpin::places::build_keeping(
                 &input,
                 &out,
                 license.as_deref(),
                 first_wins,
                 keep_input.as_deref(),
+                rules.as_deref(),
+                meta.as_deref(),
             )?;
             eprintln!("{n} places -> {}", out.display());
             if dropped > 0 {

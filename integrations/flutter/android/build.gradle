@@ -1,0 +1,14 @@
+// The engine ships as a prebuilt libgridpin_ffi.so per ABI in src/main/jniLibs (build_binaries.sh); nothing is
+// compiled here, so the app needs no NDK.
+group 'dev.gridpin.gridpin'
+version '0.1.0'
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'dev.gridpin.gridpin'
+    compileSdk 35
+    defaultConfig {
+        minSdk 24
+    }
+}

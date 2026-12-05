@@ -596,7 +596,7 @@ independent truth, computed with `wikidata4_regress.py`. Postal points and picku
 
 | Artifact | SHA-256 |
 |---|---|
-| Measured GridPin binary | `03c27e77723be7559a2d41c2a9b7e5cd2001c7e315661d599b43abbe6e7b1847` |
+| Measured GridPin binary | `e446990763f638155a58afeb9466eebd6809d0ca0a823f47ef888a061399fdee` |
 | Sheet `be.bin`, measured | `5457fa289ee9d0918ba7786ca635db3123e0be2290d1f83aa35cdf57d3e7bab5` |
 | clean queries | `da7c233715e13f5c8e627c4d23f762cb5aefcc8696c2c419ea145318d1f97f65` |
 | clean truth | `2b4ca5e537fb3a1c1dfa49f5b4ef9412b63cf8bdfdce30d81ae78639d32930f7` |
@@ -613,6 +613,60 @@ independent truth, computed with `wikidata4_regress.py`. Postal points and picku
 | recorded gridpin raw | `3db172f6f8608b75b6d19e5c6d48e2019e9ac30bcc909b4206e965f6134924eb` |
 | recorded nominatim raw | `17017ab3cd8b66e03805ac906338177c72167209476b455d9e42bb22650f44b8` |
 | recorded photon raw | `fd452b48ad01fd6fffa71317f4a46abbbc19942b1491b6e1d2105307f3f6bde6` |
+
+</details>
+
+## Czechia · 2026-12-05 · 3 sets
+
+**What we tested.** Three sets with known coordinates: 2,000 clean addresses (1,074 public charging stations — the address and the GPS point the operator declared in the list of the Ministry of Industry and Trade — and 926 places from Wikidata), the same 2,000 with one mechanical distortion each, and 1,000 sites as their operators recorded them: 606 charging stations of the same list and 394 shops as the chains publish them (PENNY, BILLA, Shell and dm drogerie markt). These sets are not observed human search traffic.
+
+**What it shows.** Distorted addresses: GridPin leads both (79.5% vs 75.2% and 54.9%), beyond chance. Sites as recorded: GridPin is level with Photon and ahead of Nominatim beyond chance (66.9% vs 65.9% and 61.1%). Clean addresses: GridPin leads both (82.0% vs 80.3% and 70.8%), beyond chance; on charging stations 85.5% vs 84.9% and 74.8%, on Wikidata places 78.0% vs 75.1% and 66.3%. The point of a charging station is the parking space by the charger and the point of a shop is where the chain puts it on its map, often away from the address point, so a right answer can stand beyond 150 m.
+
+| Set | Engine | N | Found | Empty | ≤50 m | ≤150 m | ≤1,000 m | ≤5,000 m |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| clean | gridpin | 2000 | 1949 | 51 | 1217 | 1640 | 1774 | 1849 |
+| clean | nominatim | 2000 | 1668 | 332 | 1020 | 1417 | 1545 | 1588 |
+| clean | photon | 2000 | 1892 | 108 | 1176 | 1607 | 1748 | 1800 |
+| distorted | gridpin | 2000 | 1914 | 86 | 1169 | 1590 | 1727 | 1798 |
+| distorted | nominatim | 2000 | 1288 | 712 | 759 | 1097 | 1202 | 1242 |
+| distorted | photon | 2000 | 1856 | 144 | 1078 | 1504 | 1663 | 1725 |
+| recorded | gridpin | 1000 | 991 | 9 | 424 | 669 | 910 | 974 |
+| recorded | nominatim | 1000 | 872 | 128 | 403 | 611 | 816 | 868 |
+| recorded | photon | 1000 | 966 | 34 | 441 | 659 | 896 | 957 |
+
+| Set | Comparator | GridPin only | Comparator only | Both | Neither | p | Reading |
+|---|---|---:|---:|---:|---:|---:|---|
+| clean | Nominatim | 277 | 54 | 1,363 | 306 | 2.97135e-37 | GridPin ahead |
+| clean | Photon | 118 | 85 | 1,522 | 275 | 0.0244668 | GridPin ahead |
+| distorted | Nominatim | 547 | 54 | 1,043 | 356 | 1.13936e-103 | GridPin ahead |
+| distorted | Photon | 188 | 102 | 1,402 | 308 | 4.98771e-07 | GridPin ahead |
+| recorded | Nominatim | 112 | 54 | 557 | 277 | 7.92591e-06 | GridPin ahead |
+| recorded | Photon | 85 | 75 | 584 | 256 | 0.476882 | no clear difference |
+
+Services: public Nominatim and public Photon; answers collected 2026-12-03 and retained. Top-1 great-circle distance to
+independent truth, computed with `wikidata4_regress.py`. Charging stations: Ministry of Industry and Trade, list of public charging stations (mpo.gov.cz). Shops: the store pages of PENNY, BILLA, Shell and dm drogerie markt. Only counts are published; the sets themselves are not.
+
+<details><summary>Data fingerprints (SHA-256)</summary>
+
+| Artifact | SHA-256 |
+|---|---|
+| Measured GridPin binary | `e446990763f638155a58afeb9466eebd6809d0ca0a823f47ef888a061399fdee` |
+| Sheet `cz.bin`, measured | `1c9cb0028a682ee8ea321a02ea71702d3ac4f25d5652b24dec90a367f5b5ae1c` |
+| clean queries | `d106cdcd682ebb62bada104a3e8c753d1fec29e44c5b6624bf69dd211059a2b0` |
+| clean truth | `417816125b126193cb1a99021a2e541e4f38d0aa9f480a160bd7f51fc8496c30` |
+| clean gridpin raw | `81e61718ff2c4f4d1f1776681a3e489d246f894c0ea2c2f4f68c6cd3866b01d1` |
+| clean nominatim raw | `163121145922c6d665ab3d9bf4b0d6862c6ac83a9c8fbd30a23492775ace038a` |
+| clean photon raw | `14a45a114eeac6d9d09831e32cc9aa3d648dd59ab4deb92dc35a50526fa3a4bc` |
+| distorted queries | `6a930b6cf87a6e55813721afadd9fe08cf1eaccadd8f91290a37360716b6afed` |
+| distorted truth | `ad1cb78f8ad0d942daa7e645882638f380117870f88626ba832adbbd450d0fab` |
+| distorted gridpin raw | `30f55d8134503f94322aa1b7e25b1f9929ac8a899d17992de33b9f299279d53e` |
+| distorted nominatim raw | `b0a72ba63682fff26f9cfdb9e8875be4d6425bad4f821c670f93bfa62bd061ef` |
+| distorted photon raw | `39ab484e8149700bed2553976ed64ec65b8387017e1c19e7717c81205957cc4e` |
+| recorded queries | `0b003ad66cc3902292c531de9e41ba92f46de0b9fb0c1d8d31b61318df1feb99` |
+| recorded truth | `a444f6c50ca0c81b86fd8373bfdb12a4a99443d5750b8390c077d543a5265edb` |
+| recorded gridpin raw | `118038c16e336c209884547c21c0dd87e942835f64d3e22b8bf55270d7bc67c7` |
+| recorded nominatim raw | `2f3cf23dd49e7db246d84866c065b84d30d286f3efdd8d6f94e49c28f81d4707` |
+| recorded photon raw | `eb9593708fab232e3769e36747ac7b6b45aee011823c8cea7c35584093692a85` |
 
 </details>
 

@@ -802,6 +802,34 @@ impl Index {
         keys
     }
 
+    /// Every name the commune index gives each commune, by commune id: its own normalized name and the second names
+    /// the builder took from `provincia_norm` (the encompassing city, "beograd" for the parts of Belgrade). `slice`
+    /// writes them back, so a cut sheet knows the city by the name the source knows it (03.12.2026).
+    pub fn commune_name_keys(&self) -> Vec<Vec<String>> {
+        use fst::Streamer;
+        let mut out = vec![Vec::new(); self.communes_meta.len() / crate::index::COMMUNE_META_SIZE];
+        let mut stream = self.communes_fst.stream();
+        while let Some((key, v)) = stream.next() {
+            let (start, count) = ((v >> 16) as usize, (v & 0xFFFF) as usize);
+            // the value comes from the file: a corrupt one must not read past the postings
+            if (start + count) * 4 > self.postings.len() {
+                continue;
+            }
+            for i in 0..count {
+                let id = crate::index::read_u32(self.postings, (start + i) * 4);
+                if let Some(slot) = out.get_mut(id as usize) {
+                    slot.push(String::from_utf8_lossy(key).into_owned());
+                }
+            }
+        }
+        out
+    }
+
+    /// The commune id of a walked house.
+    pub fn house_commune(&self, h: &StreetHouse) -> u32 {
+        self.street_meta(h.street_id).commune_id
+    }
+
     /// The suffix of a walked house's number ("bis", "A"; empty when none), as the build stream's `rep`.
     pub fn house_rep(&self, h: &StreetHouse) -> &str {
         self.rep_suffixes

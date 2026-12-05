@@ -14,7 +14,7 @@ GEONAMES_MX=data/geonames_mx.txt
 # All recipes are phony (not files). Without this, a file named like a target (e.g. `smoke`)
 # in the working dir makes `make` consider the target up to date and silently skip the recipe — which
 # let the release check skip its provenance verification.
-.PHONY: home-assistant-venv test-home-assistant spark-venv test-spark orchestrators-venv test-orchestrators test-java test-node-red photos-venv test-photos address-check-venv test-address-check test-libreoffice engine bindings duckdb-ext third-party-licenses fr nl it rs es br us mx au pl nz de de-recovery de-recovery-attempt-3 de-regress de-regress-dirty fr-poi poi mc smoke test test-py test-duckdb test-node langchain-venv test-langchain test-qgis qgis-plugin-zip be http public-bench-contract public-bench
+.PHONY: home-assistant-venv test-home-assistant spark-venv test-spark orchestrators-venv test-orchestrators test-java test-node-red photos-venv test-photos address-check-venv test-address-check test-libreoffice engine bindings duckdb-ext third-party-licenses fr nl it rs es br us mx au pl nz de de-recovery de-recovery-attempt-3 de-regress de-regress-dirty fr-poi poi mc smoke test test-py test-duckdb test-node langchain-venv test-langchain test-qgis qgis-plugin-zip be cz http public-bench-contract public-bench
 
 engine:
 	cargo build --release --manifest-path gridpin/Cargo.toml
@@ -343,6 +343,14 @@ be: engine
 	$(if $(wildcard rules),python3 prep/be_rules.py,)
 	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_be.csv.gz data/be.bin $(MODELS) --meta data/be_manifest.json
 
+cz: RULES=$(if $(wildcard rules),--rules rules/cz,)
+# The ČÚZK address file is the second input (prep/cz_ruian.py); GRIDPIN_CZ_LAYOUT picks the house-number layout.
+cz: engine
+	nice -n 19 python3 prep/overture.py CZ
+	GRIDPIN_MEM=3GB nice -n 19 python3 prep/export_build.py data/cz_norm.parquet data/build_cz.csv.gz
+	$(if $(wildcard rules),python3 prep/cz_rules.py,)
+	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_cz.csv.gz data/cz.bin $(MODELS) --meta data/cz_manifest.json
+
 pl: RULES=$(if $(wildcard rules),--rules rules/pl,)
 # The known houses (Overture places at a house) are read from the build input, so the rule pack follows it.
 pl: engine
@@ -438,6 +446,16 @@ poi: engine
 	GRIDPIN_MEM=$(POI_MEM) nice -n 19 python3 prep/overture_places_layer.py $(COUNTRY) --release $(POI_RELEASE)
 	nice -n 19 python3 prep/export_build.py data/$(COUNTRY)_poi_norm.parquet data/build_$(COUNTRY)poi.csv.gz
 	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_$(COUNTRY)poi.csv.gz data/$(COUNTRY)_poi.bin $(MODELS) --meta data/$(COUNTRY)poi_manifest.json
+
+# The world sheet of towns, as a release ships it: make world-places [POI_RELEASE=2026-10-21.0]
+# -> data/world_places.bin (`country = world`, the rules section like the countries' place layers) and the builder's
+# input data/world_places.input.csv, whose hash the passport names (for the signed snapshot of the inputs)
+WORLD_LICENSE ?= ODbL-1.0 (Overture Maps divisions $(POI_RELEASE), from OpenStreetMap)
+world-places: engine
+	GRIDPIN_MEM=$(POI_MEM) nice -n 19 python3 prep/overture_world_places.py data/divisions_places__$(POI_RELEASE).parquet data/world_places.csv
+	printf '{"country": "world"}\n' > data/world_places.meta.json
+	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build --places data/world_places.csv data/world_places.bin --first-wins \
+		--license "$(WORLD_LICENSE)" $(RULES) --meta data/world_places.meta.json --keep-input data/world_places.input.csv
 
 # Public smoke: a tiny country built from scratch — pipeline + engine on built-in defaults
 mc: engine

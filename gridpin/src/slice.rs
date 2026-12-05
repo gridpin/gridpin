@@ -4,7 +4,8 @@
 //! The houses inside the area are written as the builder's CSV and built into a new sheet; then the sections that
 //! steer reading — the parse model, the ranking weights and the rules — are copied from the source byte for byte, so
 //! a query inside the area is read as the source reads it. The passport is the source's with `derived_from` (its
-//! SHA-256) and `slice` (the rule of the cut) added. Region polygons beside the source (`<sheet>_admin.bin`) are not
+//! SHA-256) and `slice` (the rule of the cut) added. The second names of the communes (the encompassing city,
+//! `provincia_norm` of the builder) go with the houses, so a cut of Belgrade knows "Beograd". Region polygons beside the source (`<sheet>_admin.bin`) are not
 //! cut. A slice is not the country: its completeness is the area's, and it says so in `slice`.
 
 use std::io::Write as _;
@@ -24,6 +25,7 @@ const KEPT: [usize; 3] = [index::SEC_PARSER, index::SEC_RANK, index::SEC_RULES];
 pub fn slice(source: &Path, filter: &HouseFilter, rule: &str, out: &Path) -> Result<usize> {
     let idx = Index::open(source)?;
     let keys = idx.street_keys();
+    let commune_names = idx.commune_name_keys();
     let mut rows: Vec<(String, String, u32, String, String)> = Vec::new();
     let mut lines: Vec<String> = Vec::new();
     idx.walk_houses(filter, &mut |h| {
@@ -45,11 +47,23 @@ pub fn slice(source: &Path, filter: &HouseFilter, rule: &str, out: &Path) -> Res
             }
         };
         let digits: String = row.postcode.chars().filter(char::is_ascii_digit).collect();
+        let commune_n = normalize(&row.commune);
+        // the second names of the commune ("beograd"): without them a cut of Belgrade does not know the city
+        let second: Vec<&str> = commune_names
+            .get(idx.house_commune(h) as usize)
+            .map(|names| {
+                names
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|n| *n != commune_n)
+                    .collect()
+            })
+            .unwrap_or_default();
         lines.push(format!(
-            "{},{},{},{},{},{},{:.7},{:.7},{},{},{}",
+            "{},{},{},{},{},{},{:.7},{:.7},{},{},{},{}",
             csv(voie),
             csv(insee),
-            csv(&normalize(&row.commune)),
+            csv(&commune_n),
             digits,
             h.number,
             csv(idx.house_rep(h)),
@@ -58,6 +72,7 @@ pub fn slice(source: &Path, filter: &HouseFilter, rule: &str, out: &Path) -> Res
             csv(&row.street),
             csv(&row.commune),
             csv(&row.postcode),
+            csv(&second.join("|")),
         ));
         ControlFlow::Continue(())
     });
@@ -83,7 +98,7 @@ pub fn slice(source: &Path, filter: &HouseFilter, rule: &str, out: &Path) -> Res
     let result = (|| -> Result<usize> {
         let csv_path = dir.join("in.csv");
         let mut f = std::io::BufWriter::new(std::fs::File::create(&csv_path)?);
-        writeln!(f, "nom_voie_norm,code_insee,nom_commune_norm,code_postal,numero,rep,lon,lat,nom_voie,nom_commune,code_postal_display")?;
+        writeln!(f, "nom_voie_norm,code_insee,nom_commune_norm,code_postal,numero,rep,lon,lat,nom_voie,nom_commune,code_postal_display,provincia_norm")?;
         for i in &order {
             writeln!(f, "{}", lines[*i])?;
         }

@@ -16,6 +16,9 @@ on:
       - ".github/workflows/r-universe-test.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: R-universe testing

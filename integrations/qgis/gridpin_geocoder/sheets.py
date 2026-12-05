@@ -10,7 +10,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-RELEASE = "v0.11.0"
+RELEASE = "v0.12.0"
 BASE_URL = "https://dl.gridpin.dev"
 CHUNK = 1 << 20
 DISK_MARGIN = 512 << 20
@@ -60,6 +60,8 @@ SHEETS = {
               "d1918f73bba4d6f365d25e0abef7c9f3e7efba848d38c14a52c32696f1a1e2af"),  # pragma: allowlist secret (sha256 of a public file)
         Sheet("be", "Belgium", "belgium.bin", 62069503,
               "5457fa289ee9d0918ba7786ca635db3123e0be2290d1f83aa35cdf57d3e7bab5"),  # pragma: allowlist secret (sha256 of a public file)
+        Sheet("cz", "Czechia", "czechia.bin", 51774883,
+              "1c9cb0028a682ee8ea321a02ea71702d3ac4f25d5652b24dec90a367f5b5ae1c"),  # pragma: allowlist secret (sha256 of a public file)
     )
 }
 CODES = list(SHEETS)
