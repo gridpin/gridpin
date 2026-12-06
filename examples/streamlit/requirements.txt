@@ -1,2 +1,2 @@
-gridpin-mcp==0.8.0
+gridpin-mcp==0.9.0
 streamlit>=1.40,<2

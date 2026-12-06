@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: gridpin
-          image: "ghcr.io/gridpin/gridpin:fr-0.11.0"
+          image: "ghcr.io/gridpin/gridpin:fr-0.12.0"
           ports: [{containerPort: 8080}]
           readinessProbe:
             exec: {command: ["/usr/local/bin/gridpin", "serve", "--probe", "http://127.0.0.1:8080/health"]}

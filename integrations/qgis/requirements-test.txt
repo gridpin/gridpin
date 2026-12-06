@@ -1,2 +1,2 @@
-gridpin==0.11.0
+gridpin==0.12.0
 pytest==9.1.1

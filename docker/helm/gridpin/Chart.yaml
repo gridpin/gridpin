@@ -3,8 +3,8 @@ name: gridpin
 description: Self-hosted offline geocoding server for Kubernetes with Nominatim-compatible paths, addresses to points and back without a network or an API key; one Deployment per country
 type: application
 # The chart's own version; appVersion is the GridPin release whose images it runs.
-version: 0.2.2
-appVersion: "0.11.0"
+version: 0.2.3
+appVersion: "0.12.0"
 kubeVersion: ">=1.23.0-0"
 home: https://gridpin.dev
 icon: https://gridpin.dev/apple-touch-icon.png
@@ -33,6 +33,6 @@ annotations:
       description: The catalogue link to the chart's own folder is named apart from the repository link
   artifacthub.io/images: |
     - name: gridpin
-      image: ghcr.io/gridpin/gridpin:fr-0.11.0
+      image: ghcr.io/gridpin/gridpin:fr-0.12.0
       platforms:
         - linux/amd64

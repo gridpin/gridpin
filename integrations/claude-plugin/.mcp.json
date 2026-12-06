@@ -2,7 +2,7 @@
   "mcpServers": {
     "gridpin": {
       "command": "uvx",
-      "args": ["gridpin-mcp==0.8.0"]
+      "args": ["gridpin-mcp==0.9.0"]
     }
   }
 }

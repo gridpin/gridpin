@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "offline-address-check"
-version = "0.1.0"
+version = "0.1.1"
 description = "Check whether a street address exists, offline: yes, maybe or no with a reason, from one file per country (no API key, no network call)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 keywords = ["address", "address-validation", "address-verification", "address-check", "offline", "geocoding", "data-quality"]
 classifiers = ["Development Status :: 4 - Beta", "Programming Language :: Python :: 3", "Topic :: Scientific/Engineering :: GIS"]
 # The verdict is gridpin.Geocoder.exists of the engine wheel; this package adds the "no place named" rule and a CLI.
-dependencies = ["gridpin>=0.11,<0.12"]
+dependencies = ["gridpin>=0.12,<0.13"]
 
 [project.scripts]
 offline-address-check = "offline_address_check:_entry"

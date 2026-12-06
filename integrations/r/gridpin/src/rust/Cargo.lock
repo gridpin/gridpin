@@ -269,9 +269,9 @@ dependencies = [
 
 [[package]]
 name = "gridpin"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ded8464dc2e5e416aab137ccfbbf73427f2b60f0192d5d6762bf37192e1e937f"
+checksum = "3e3b63fe9175626efff8fc7bf72bc6cf8d0ae4670e5d725236fdfab6d2347474"
 dependencies = [
  "anyhow",
  "blake2",
@@ -290,7 +290,7 @@ dependencies = [
 
 [[package]]
 name = "gridpin-ffi"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "gridpin",
  "serde",

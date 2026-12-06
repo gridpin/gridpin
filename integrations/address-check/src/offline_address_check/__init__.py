@@ -23,7 +23,7 @@ import gridpin
 
 __all__ = ["COLUMNS", "REASONS", "Checker", "check", "names_place", "main"]
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 COLUMNS = ("address", "exists", "reason", "street", "housenumber", "place", "postcode", "lat", "lon")
 
