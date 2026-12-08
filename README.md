@@ -9,6 +9,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23610378.svg)](https://doi.org/10.5281/zenodo.23610378)
 [![CI](https://github.com/gridpin/gridpin/actions/workflows/ci.yml/badge.svg)](https://github.com/gridpin/gridpin/actions/workflows/ci.yml)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17691/badge)](https://www.bestpractices.dev/projects/17691)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/gridpin/gridpin/blob/main/examples/colab_quickstart.ipynb)
 [![Live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://gridpin.streamlit.app)
 
@@ -44,6 +45,8 @@ Everything after the download runs offline.
 
 If GridPin is useful to you, [a star on GitHub](https://github.com/gridpin/gridpin) helps other people find it.
 
+Task guides you can read here, as Markdown: [docs-public/guides](docs-public/guides/README.md).
+
 In your language: [Español](README.es.md) · [Português](README.pt.md) · [Deutsch](README.de.md) (machine translations of the quick start).
 
 **Ways to use it** — one engine and the same country files behind each:
@@ -55,6 +58,7 @@ In your language: [Español](README.es.md) · [Português](README.pt.md) · [Deu
 [GeoPandas](https://gridpin.dev/geopandas-geocoding) ·
 [R](https://gridpin.dev/r-geocoding) ·
 [Node.js](https://gridpin.dev/docs#node) ·
+[Flutter (Android, iOS)](https://gridpin.dev/flutter-geocoding) ·
 [DuckDB](https://gridpin.dev/duckdb-geocoding) ·
 [QGIS](https://gridpin.dev/docs#qgis) ·
 [AI agents (MCP)](https://gridpin.dev/mcp-geocoding) ·
@@ -69,6 +73,9 @@ In your language: [Español](README.es.md) · [Português](README.pt.md) · [Deu
 [address suggestions in a web form](https://gridpin.dev/docs#suggest) ·
 [WebAssembly](https://gridpin.dev/docs#wasm) ·
 [Home Assistant](https://gridpin.dev/docs#home-assistant) ·
+[Obsidian](https://gridpin.dev/obsidian-geocode-notes) ·
+[Node-RED](https://gridpin.dev/node-red-geocoding) ·
+[photo captions](https://gridpin.dev/photo-captions-offline) ·
 [Rust](https://gridpin.dev/docs#rust).
 The whole list with what each one needs: [documentation](https://gridpin.dev/docs#ways).
 
@@ -332,6 +339,15 @@ volume, and not one query leaves your machine.
 
 CI runs `cargo test` on three operating systems, plus a public smoke test that builds a tiny Monaco
 sheet from an OSM extract and runs live queries against it.
+
+## Works with
+
+Each of these has a worked example in the docs, run against a published release:
+
+- [GeoPandas](https://gridpin.dev/geopandas-geocoding) — `geopandas.tools.geocode` and `reverse_geocode` take `gridpin.geopy.GridPin` as the provider (`pip install "gridpin[geopy]"`).
+- [geopy](https://github.com/geopy/geopy) — `GridPin` is a geopy-style geocoder: `geocode`, `reverse`, `Location` results.
+- [DuckDB](https://gridpin.dev/duckdb-geocoding) — the `gridpin_ext` extension: geocoding inside a SQL query.
+- [QGIS](https://gridpin.dev/qgis-geocoding) — a plugin that geocodes a layer without a web service.
 
 ## How it works
 

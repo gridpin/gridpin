@@ -1,0 +1,47 @@
+# The PowerShell module (integrations/powershell) on Windows, in Windows PowerShell 5.1 and in PowerShell 7: the tests
+# build their own tiny sheet with the program of the latest release. Runs only when the module changes; it does not
+# gate a release.
+name: powershell
+
+on:
+  push:
+    branches: [main]
+    paths: ["integrations/powershell/**", ".github/workflows/powershell.yml"]
+  pull_request:
+    paths: ["integrations/powershell/**", ".github/workflows/powershell.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  powershell-windows:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: The program of the latest release, checked against SHA256SUMS
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $base = 'https://github.com/gridpin/gridpin/releases/latest/download'
+          $zip = 'gridpin-x86_64-pc-windows-msvc.zip'
+          Invoke-WebRequest -UseBasicParsing "$base/$zip" -OutFile $zip
+          Invoke-WebRequest -UseBasicParsing "$base/SHA256SUMS" -OutFile SHA256SUMS
+          $want = (Select-String -Path SHA256SUMS -SimpleMatch $zip).Line.Split(' ')[0]
+          $have = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($want -ne $have) { throw "checksum of $zip differs" }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\gridpin"
+          "GRIDPIN_EXE=$env:RUNNER_TEMP\gridpin\gridpin.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
+      - name: Manifest and tests
+        run: |
+          Install-Module Pester -RequiredVersion 5.7.1 -Force -SkipPublisherCheck -Scope CurrentUser
+          Import-Module Pester -RequiredVersion 5.7.1
+          Test-ModuleManifest integrations/powershell/GridPin/GridPin.psd1
+          $result = Invoke-Pester integrations/powershell/tests -Output Detailed -PassThru
+          if ($result.FailedCount -gt 0 -or $result.PassedCount -lt 7) { throw "passed $($result.PassedCount), failed $($result.FailedCount)" }

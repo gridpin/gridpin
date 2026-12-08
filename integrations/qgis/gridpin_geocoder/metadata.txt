@@ -4,7 +4,7 @@ qgisMinimumVersion=3.44
 qgisMaximumVersion=4.99
 supportsQt6=True
 description=Offline geocoding: turn addresses into points with one local file per country, no API key.
-version=0.2.0
+version=0.2.1
 author=GridPin
 email=contact@gridpin.dev
 about=Geocodes an address field of any layer or table into points (Processing > GridPin), and finds an address from the locator bar with the prefix "gp". Everything runs on your machine from a country sheet downloaded once from dl.gridpin.dev and checked against the signed release; no query leaves the computer. Coverage is limited to the countries listed at https://gridpin.dev; addresses elsewhere get no result. Requires the gridpin Python package (Apache-2.0), which the QPIP plugin installs from requirements.txt; without QPIP run pip install "gridpin>=0.7,<0.13" in the QGIS Python. Country sheet data: Overture Maps and national open address sources; the optional world sheet of towns also carries place names from OpenStreetMap contributors (ODbL), see https://gridpin.dev.
@@ -17,5 +17,6 @@ icon=icon.png
 experimental=False
 deprecated=False
 plugin_dependencies=qpip
-changelog=0.2.0: no longer marked experimental; the about text now names the data sources of country sheets correctly; search tags in more languages.
+changelog=0.2.1: country sheets of release v0.12.0, with Czechia; engine requirement gridpin>=0.7,<0.13.
+    0.2.0: no longer marked experimental; the about text now names the data sources of country sheets correctly; search tags in more languages.
     0.1.5: country sheets of the current release; engine requirement gridpin>=0.7,<0.12.

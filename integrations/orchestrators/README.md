@@ -17,7 +17,7 @@ orchestrator.
 ## Install
 
 ```bash
-pip install "gridpin-orchestrators[airflow] @ git+https://github.com/gridpin/gridpin@v0.10.0#subdirectory=integrations/orchestrators"
+pip install "gridpin-orchestrators[airflow] @ git+https://github.com/gridpin/gridpin@v0.12.0#subdirectory=integrations/orchestrators"
 python -c 'import gridpin; print(gridpin.sheets.fetch("us"))'   # the country file, once, verified against the release
 ```
 

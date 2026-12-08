@@ -1,9 +1,16 @@
-//! Geocoder core library (used by both the CLI binary and the Python bindings).
+//! Offline geocoder in Rust: forward (address to coordinates) and reverse geocoding from one local file per country,
+//! with no server and no API key. This is the core library of the `gridpin` command-line program and of the Python,
+//! Node.js and DuckDB packages.
+//!
+//! Start with the [quick start](guide::quickstart); then [how to read an answer](guide::answers),
+//! [country files](guide::country_files) and [common tasks](guide::tasks). The country list and the guides for other
+//! languages are at <https://gridpin.dev>.
 
 pub mod abbrev;
 pub mod aliases;
 mod ban;
 pub mod bench;
+pub mod bing;
 pub mod builder;
 pub mod cells;
 mod census;
@@ -26,6 +33,7 @@ pub mod forms;
 pub mod geojson_io;
 pub mod google;
 pub mod grammar;
+pub mod guide;
 pub mod index;
 pub mod iso20022;
 pub mod keyed;

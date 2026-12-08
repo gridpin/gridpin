@@ -61,6 +61,12 @@ pub fn place_id(h: &Hit) -> u64 {
     x & ((1 << 53) - 1)
 }
 
+/// `place_id` as Nominatim's own answers write it: it fits a signed 32-bit integer, and clients declare it as one
+/// (GeoPulse reads no answer at all when it does not fit). The low 31 bits of [`place_id`].
+fn nominatim_number(h: &Hit) -> u64 {
+    place_id(h) & 0x7fff_ffff
+}
+
 /// "1600 Pennsylvania Avenue Northwest, Washington, 20500" — the parts the answer has, comma-separated.
 pub fn display_name(h: &Hit) -> String {
     let street = match &h.housenumber {
@@ -359,7 +365,7 @@ pub fn nominatim_place(
 ) -> Value {
     let w = half_width(h.precision);
     let mut o = Map::new();
-    o.insert("place_id".into(), json!(place_id(h)));
+    o.insert("place_id".into(), json!(nominatim_number(h)));
     if show.ids {
         o.insert("osm_type".into(), json!("node"));
         o.insert("osm_id".into(), json!(crate::locator::encode(h)));
@@ -470,7 +476,7 @@ fn geocodejson_type(h: &Hit) -> &'static str {
 fn geocodejson_feature(h: &Hit, show: Show, country: &str, reverse: bool) -> Value {
     let kind = geocodejson_type(h);
     let mut g = Map::new();
-    g.insert("place_id".into(), json!(place_id(h)));
+    g.insert("place_id".into(), json!(nominatim_number(h)));
     if show.ids {
         g.insert("osm_type".into(), json!("node"));
         g.insert("osm_id".into(), json!(crate::locator::encode(h)));
@@ -1060,6 +1066,14 @@ mod tests {
         assert_eq!(a, place_id(&hit("house", Some("1600"))));
         assert_ne!(a, place_id(&hit("house", Some("1602"))));
         assert!(a < (1 << 53));
+    }
+
+    #[test]
+    fn the_written_place_id_fits_a_signed_32_bit_integer() {
+        for n in 1..200 {
+            let written = nominatim_number(&hit("house", Some(&n.to_string())));
+            assert!(written <= i32::MAX as u64, "house {n}: {written}");
+        }
     }
 
     #[test]

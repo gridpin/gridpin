@@ -21,6 +21,7 @@ use serde_json::{json, Map, Value};
 
 use crate::aliases;
 use crate::ban;
+use crate::bing;
 use crate::census;
 use crate::extras::Extras;
 use crate::google;
@@ -347,8 +348,8 @@ pub const REQUIRE_KEY_ENV: &str = "GRIDPIN_REQUIRE_KEY";
 const GOOGLE_PATH: &str = "/maps/api/geocode/json";
 
 /// One shared key for a server on the open internet: every request but `/health` carries
-/// `Authorization: Bearer <key>` (on the Google-compatible path also `key=`), otherwise 401 and the engine does not see
-/// it. It counts nothing, limits nothing and logs nothing: several keys, daily limits and a log are `gridpin-pro serve`.
+/// `Authorization: Bearer <key>` (on the Google- and Bing-compatible paths also `key=`), otherwise 401 and the engine
+/// does not see it. It counts nothing, limits nothing and logs nothing: several keys, daily limits and a log are `gridpin-pro serve`.
 pub struct KeyGate {
     key: Vec<u8>,
 }
@@ -410,6 +411,12 @@ impl Gate for KeyGate {
                 200,
                 &json!({"results": [], "status": "REQUEST_DENIED", "error_message": "The provided API key is invalid."}),
             ));
+        }
+        if bing::tail(&req.path).is_some() {
+            if bing::param(req, &["key"]).is_some_and(|k| self.accepts(k)) {
+                return None;
+            }
+            return Some(bing::denied());
         }
         // one answer for any path, so a refused request learns nothing of the routes or the sheet
         Some(Response::error(401, "send Authorization: Bearer <key>"))
@@ -970,6 +977,11 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ),
     (
         "GET",
+        "/REST/v1/Locations",
+        "Bing Maps Locations: query, address fields (also as a path) or a point lat,lon after the path; JSON only",
+    ),
+    (
+        "GET",
         "/lookup",
         "Nominatim-compatible lookup of the numbers of --ids",
     ),
@@ -1047,6 +1059,7 @@ fn route_path(path: &str) -> &str {
             "/ws/{cep}/json/"
         }
         _ if crate::mapbox::parse_path(path).is_some() => crate::mapbox::ROUTE,
+        _ if bing::tail(path).is_some() => bing::ROUTE,
         _ => path,
     }
 }
@@ -1092,7 +1105,7 @@ pub fn route(engine: &Engine, counters: &Counters, req: &Request) -> Response {
             | "/photon/reverse"
             | "/photon/reverse/"
             | "/maps/api/geocode/json"
-    ) || route_path(&req.path) == crate::mapbox::ROUTE;
+    ) || [crate::mapbox::ROUTE, bing::ROUTE].contains(&route_path(&req.path));
     let mut asked = Vec::new();
     if let Some(cc) = req
         .param("country")
@@ -1152,6 +1165,7 @@ pub fn route(engine: &Engine, counters: &Counters, req: &Request) -> Response {
         "/photon/reverse" | "/photon/reverse/" => Ok(photon::reverse(engine, counters, req)),
         "/photon/status" => Ok(photon::status(engine)),
         crate::mapbox::ROUTE => Ok(crate::mapbox::geocoding(engine, counters, req)),
+        crate::bing::ROUTE => Ok(bing::locations(engine, counters, req)),
         "/pelias/v1/search" => Ok(pelias::search(engine, counters, req)),
         "/pelias/v1/autocomplete" => Ok(pelias::autocomplete(engine, counters, req)),
         "/pelias/v1/reverse" => Ok(pelias::reverse(engine, counters, req)),
@@ -1259,6 +1273,7 @@ fn home(engine: &Engine) -> String {
          GET  /reverse?lat=...&lon=...&format=jsonv2                              Nominatim-compatible\n\
          GET  /status?format=json\n\
          GET  /maps/api/geocode/json?address=...|latlng=lat,lng                   Google-compatible\n\
+         GET  /REST/v1/Locations?query=...  and  /REST/v1/Locations/lat,lon       Bing Maps-compatible, JSON\n\
          GET  /health\n\n\
          Documentation: https://gridpin.dev/geocoding-server\n",
         env!("CARGO_PKG_VERSION"),

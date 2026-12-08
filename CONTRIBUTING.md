@@ -66,9 +66,9 @@ Some parts of GridPin are intentionally not in this repository:
 
 These stay private for one reason: a public test set is a test set you can fit a release to. Keeping the evaluation corpora closed is what lets a regression show up as a regression rather than as a number we tuned. We therefore do not take contributions to them, and we cannot grant access — but everything needed to build, test and extend the engine itself is public, including the smoke test, the benchmark runner and the truth-corpus recipes. Contributions are welcome in the parser and normalisation rules, the CLI and bindings, the sheet build pipeline, documentation, and country coverage: an OSM/registry country we have not built yet is the single most useful thing you can bring.
 
-## Reporting issues
+## Reporting bugs
 
-A good geocoding bug report contains:
+Email bug reports to **contact@gridpin.dev**. A good geocoding bug report contains:
 
 1. **The exact query** you sent (verbatim string)
 2. **The country file** and its version (e.g. `france v5`)
@@ -77,6 +77,8 @@ A good geocoding bug report contains:
 
 "It returns the wrong place for some addresses" is not actionable; the four items above almost always are. For performance issues, include the OS, architecture, and whether you were running single-threaded or batch mode.
 
+Every bug report that reaches us by email is copied, together with its resolution, to a public GitHub issue labelled `reported-by-mail`. The copy carries the query and the result, never the sender's name, email address or other personal details. Vulnerability reports are not copied there; see [SECURITY.md](SECURITY.md).
+
 ## Security
 
-Please do not report security vulnerabilities in public issues. Email **security@gridpin.dev** and we will respond promptly.
+Please do not report security vulnerabilities in public issues. Email **security@gridpin.dev**; you will usually get a reply within a few days.

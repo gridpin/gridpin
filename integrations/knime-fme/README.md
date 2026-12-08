@@ -1,8 +1,9 @@
 # GridPin in KNIME and FME
 
-Offline geocoding of an address column with the country file on your own machine. **Both recipes follow the vendors'
-documentation (read 16.11.2026) and have not been run in KNIME or FME**: the step they call — `gridpin.geocode_df` and
-`POST /v1/geocode` — is the one checked everywhere else in GridPin.
+Offline geocoding of an address column with the country file on your own machine. The KNIME script below was run
+(08.12.2026) with the `knime.scripting.io` module and the Python environment that ship with KNIME Analytics Platform
+5.12.1: the output table passes KNIME's own conversion to its column types. It has not been run as a node inside a
+workflow. The FME recipe follows the vendor's documentation (read 16.11.2026) and has not been run in FME.
 
 ## KNIME Analytics Platform: a Python Script node
 
@@ -18,6 +19,9 @@ df = knio.input_tables[0].to_pandas()
 out = gridpin.geocode_df(df, "Address", "fr")        # adds gp_lat, gp_lon, gp_precision, gp_weak, …
 knio.output_tables[0] = knio.Table.from_pandas(out)
 ```
+
+The same step with the column and the country file as flow variables, for a component:
+[`knime_geocode.py`](knime_geocode.py).
 
 Every row stays; a row without an address or an answer gets empty `gp_*` cells and `gp_match_status` `U`. `gp_weak`
 true: check that answer before use. `knime.scripting.io` is the scripting module of KNIME 4.7 and later.

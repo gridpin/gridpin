@@ -39,13 +39,10 @@ pub fn place_matched(h: &Hit) -> bool {
         .any(|f| matches!(*f, "commune_exact" | "commune_prefix" | "pc_exact"))
 }
 
-/// Does `query` say where the answer is, or did the engine choose one of the places that have such a street?
-///
-/// Yes when the engine matched a town or a postcode (`place_matched`); when the line holds the answer's postcode, or a
-/// word of its commune that is not a word of its street ("Parnell; Auckland" written with ";" the parser does not
-/// split); or when a part after the street is words that are neither a unit nor a country ("…, Auckland, New Zealand"
-/// of a suburb's house), unless the engine found the same street as likely elsewhere (`ambiguous_far`).
-pub fn names_place(query: &str, h: &Hit) -> bool {
+/// Does `query` write the place the answer is in: the engine matched its town or postcode (`place_matched`), or the
+/// line holds the answer's postcode, or a word of its commune that is not a word of its street ("Parnell; Auckland"
+/// written with ";" the parser does not split).
+pub fn writes_place(query: &str, h: &Hit) -> bool {
     if place_matched(h) {
         return true;
     }
@@ -62,15 +59,24 @@ pub fn names_place(query: &str, h: &Hit) -> bool {
     {
         return true;
     }
-    if normalize(&h.commune)
+    normalize(&h.commune)
         .split_whitespace()
         .any(|w| w.chars().count() >= 3 && words.contains(&w) && !street.contains(&w))
-    {
+}
+
+/// Does `query` say where the answer is, or did the engine choose one of the places that have such a street?
+///
+/// Yes when the line writes that place (`writes_place`), or when a part after the street is words that are neither a unit nor a country ("…, Auckland, New Zealand"
+/// of a suburb's house), unless the engine found the same street as likely elsewhere (`ambiguous_far`).
+pub fn names_place(query: &str, h: &Hit) -> bool {
+    if writes_place(query, h) {
         return true;
     }
     if h.flags.contains(&"ambiguous_far") {
         return false;
     }
+    let street = normalize(&h.street);
+    let street: Vec<&str> = street.split_whitespace().collect();
     let number = normalize(h.housenumber.as_deref().unwrap_or_default());
     let spaced = query
         .replace(" - ", ",")

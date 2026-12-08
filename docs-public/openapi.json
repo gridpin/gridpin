@@ -2113,6 +2113,87 @@
     ]
    }
   },
+  "/REST/v1/Locations": {
+   "get": {
+    "summary": "Bing Maps Locations: query, address fields (also as a path) or a point lat,lon after the path; JSON only",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "results": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "lat": {
+              "type": "number"
+             },
+             "lon": {
+              "type": "number"
+             },
+             "precision": {
+              "type": "string"
+             },
+             "score": {
+              "type": "number"
+             },
+             "confidence": {
+              "type": "number"
+             },
+             "street": {
+              "type": "string"
+             },
+             "housenumber": {
+              "type": "string"
+             },
+             "commune": {
+              "type": "string"
+             },
+             "postcode": {
+              "type": "string"
+             },
+             "flags": {
+              "type": "array"
+             },
+             "region": {
+              "type": "string"
+             },
+             "distance_m": {
+              "type": "number"
+             },
+             "weak": {
+              "type": "boolean"
+             },
+             "match_level": {
+              "type": "string"
+             },
+             "match_status": {
+              "type": "string"
+             },
+             "extras": {
+              "type": "object"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {},
+     {
+      "bearerKey": []
+     }
+    ]
+   }
+  },
   "/lookup": {
    "get": {
     "summary": "Nominatim-compatible lookup of the numbers of --ids",

@@ -30,7 +30,7 @@ read it. The file is opened with a memory map, so it needs a real path on the wo
 | Serverless | not supported | custom code has 1 GB of memory, less than the United States sheet (1.45 GB), and a Unity Catalog UDF has no file system to map a sheet from; smaller sheets have not been tried |
 
 Install on the cluster from the repository (the package is not on PyPI):
-`%pip install "gridpin-spark @ git+https://github.com/gridpin/gridpin@v0.9.0#subdirectory=integrations/spark"`, then the snippet above. Checked on local Spark, not on a live Databricks workspace.
+`%pip install "gridpin-spark @ git+https://github.com/gridpin/gridpin@v0.12.0#subdirectory=integrations/spark"`, then the snippet above. Checked on local Spark, not on a live Databricks workspace.
 
 ## Terms
 

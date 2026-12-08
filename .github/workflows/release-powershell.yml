@@ -1,0 +1,25 @@
+# Publishes the PowerShell module to the PowerShell Gallery. Started by hand; the key is a secret of the environment
+# `powershellgallery`, whose approval is asked before the job runs.
+name: release-powershell
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    environment: powershellgallery
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Publish the version of the manifest
+        shell: pwsh
+        env:
+          PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+        run: |
+          if (-not $env:PSGALLERY_API_KEY) { throw 'the secret PSGALLERY_API_KEY is empty' }
+          $manifest = Test-ModuleManifest integrations/powershell/GridPin/GridPin.psd1
+          "publishing GridPin $($manifest.Version)"
+          Publish-Module -Path (Resolve-Path integrations/powershell/GridPin) -NuGetApiKey $env:PSGALLERY_API_KEY -Repository PSGallery

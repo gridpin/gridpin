@@ -9,6 +9,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/gridpin/gridpin/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23610378.svg)](https://doi.org/10.5281/zenodo.23610378)
 [![CI](https://github.com/gridpin/gridpin/actions/workflows/ci.yml/badge.svg)](https://github.com/gridpin/gridpin/actions/workflows/ci.yml)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17691/badge)](https://www.bestpractices.dev/projects/17691)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/gridpin/gridpin/blob/main/examples/colab_quickstart.ipynb)
 [![Live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://gridpin.streamlit.app)
 
@@ -46,6 +47,7 @@ Each country is one sheet. Limits of the sheets: **Germany's Bavaria and New Zea
 United States has point addresses in 35 states and Census address ranges elsewhere. Client update required: use
 0.12.0 or newer, because older engines have no rules for Czechia (before 0.11.0, none for Belgium; before 0.10.0,
 none for Poland and New Zealand).
+Not sure it fits your job? [When GridPin is the wrong tool](https://gridpin.dev/when-gridpin-is-the-wrong-tool).
 
 ```python
 import gridpin
@@ -61,8 +63,9 @@ g = gridpin.Geocoder("france.bin", poi="fr_poi.bin")
 
 ## Common tasks
 
-- **Geocode a CSV of addresses without an API key.** `gridpin batch usa.bin addresses.csv geocoded.csv` adds the
-  `gp_*` columns to every row; in Python, `geocode_many()` spreads a list across all cores.
+- **Turn a table of addresses into coordinates offline, without an API key.** `gridpin batch usa.bin addresses.csv geocoded.csv`
+  adds the `gp_*` columns to every row of a CSV or spreadsheet export; in Python, `gridpin.geocode_df(df, "address", "us")`
+  geocodes a pandas DataFrame.
   Guide: <https://gridpin.dev/geocode-csv>
 - **A self-hosted alternative to Nominatim that is easy to set up.** There is no database import: `gridpin serve usa.bin`
   answers `/search?q=...&format=json` in the Nominatim format, and the Photon and Google Geocoding API formats, from one
@@ -73,7 +76,7 @@ g = gridpin.Geocoder("france.bin", poi="fr_poi.bin")
   Guide: <https://gridpin.dev/duckdb-geocoding>
 - **A free geocoding API on your own machine.** `gridpin serve usa.bin` answers forward, reverse and batch
   requests over HTTP on localhost: no sign-up, no key, no rate limit. Guide: <https://gridpin.dev/free-geocoding-api>
-- **Address validation without sending addresses out.** `gridpin exists spain.bin "Calle Gran Via 9999, Madrid"`
+- **Offline address validation: check that an address exists.** Nothing is sent out. `gridpin exists spain.bin "Calle Gran Via 9999, Madrid"`
   answers `no` with the reason (`number_not_on_street`); `gridpin batch … --with exists` checks a whole list.
   Guide: <https://gridpin.dev/address-validation>
 - **Offline reverse geocoding at street level.** `g.reverse(lat, lon, 1)` returns the nearest indexed address with
@@ -83,7 +86,8 @@ g = gridpin.Geocoder("france.bin", poi="fr_poi.bin")
 - **A geocoder built on Overture Maps data.** Overture Maps publishes addresses from national registries; GridPin turns
   each country's addresses into one file. Guide: <https://gridpin.dev/overture-geocoder>
 
-The engine is written in Rust (the `gridpin` crate on crates.io) and reads one memory-mapped file per country.
+A geocoder written in Rust, both forward (address to coordinates) and reverse: the `gridpin` crate on crates.io is the
+engine, and it reads one memory-mapped file per country.
 
 Country guides: [Australia](https://gridpin.dev/geocoding-australia), [Belgium](https://gridpin.dev/geocoding-belgium), [Brazil](https://gridpin.dev/geocoding-brazil), [Canada](https://gridpin.dev/geocoding-canada), [Czechia](https://gridpin.dev/geocoding-czechia), [France](https://gridpin.dev/geocoding-france), [Germany](https://gridpin.dev/geocoding-germany), [Italy](https://gridpin.dev/geocoding-italy), [Mexico](https://gridpin.dev/geocoding-mexico), [the Netherlands](https://gridpin.dev/geocoding-netherlands), [New Zealand](https://gridpin.dev/geocoding-new-zealand), [Poland](https://gridpin.dev/geocoding-poland), [Serbia](https://gridpin.dev/geocoding-serbia), [Spain](https://gridpin.dev/geocoding-spain) and [the United States](https://gridpin.dev/geocoding-usa).
 

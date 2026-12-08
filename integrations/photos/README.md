@@ -8,7 +8,7 @@ address is — into a CSV beside the photos, and, if asked, an `.xmp` sidecar pe
 photos themselves are only read, never written.
 
 ```bash
-pip install "gridpin-photos @ git+https://github.com/gridpin/gridpin@v0.10.0#subdirectory=integrations/photos"
+pip install "gridpin-photos @ git+https://github.com/gridpin/gridpin@v0.12.0#subdirectory=integrations/photos"
 python -c 'import gridpin; print(gridpin.sheets.fetch("fr"))'      # the country file, once
 gridpin-photos ~/Pictures/2026-paris --sheet fr --xmp
 ```

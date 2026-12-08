@@ -2675,3 +2675,138 @@ fn no_weak_answers_nothing_instead_of_a_weak_answer_or_a_neighbours_door_on_ever
         assert_eq!(open.json(path), firm.json(path), "{path}");
     }
 }
+
+fn bing_resources(v: &serde_json::Value) -> Vec<serde_json::Value> {
+    assert_eq!(v["statusCode"], 200, "{v}");
+    let set = &v["resourceSets"][0];
+    let found = set["resources"].as_array().unwrap().clone();
+    assert_eq!(set["estimatedTotal"], found.len());
+    found
+}
+
+fn bing_points(v: &serde_json::Value) -> Vec<(f64, f64)> {
+    bing_resources(v)
+        .iter()
+        .map(|r| {
+            let c = &r["point"]["coordinates"];
+            (c[0].as_f64().unwrap(), c[1].as_f64().unwrap())
+        })
+        .collect()
+}
+
+#[test]
+fn the_bing_paths_answer_what_the_native_api_answers_in_bing_shape() {
+    let (_dir, bin) = sheet_of(
+        "bing-shape",
+        "rue a,001,ville,10000,1,,7.42,43.73,Rue A,Ville\nrue a,001,ville,10000,3,,7.4205,43.7302,Rue A,Ville\n",
+    );
+    let s = Server::start(&bin, &[]);
+    let native = native_points(&s.json("/v1/geocode?q=1+rue+a+ville&k=5"));
+    assert!(!native.is_empty());
+    // by query, in the parameter and in the path; a key is never checked
+    for target in [
+        "/REST/v1/Locations?query=1+rue+a+ville&key=whatever",
+        "/REST/v1/Locations?q=1+rue+a+ville",
+        "/rest/v1/locations/1%20rue%20a%20ville",
+        "/REST/v1/Locations?addressLine=1+rue+a&locality=ville&countryRegion=MC",
+    ] {
+        assert_eq!(bing_points(&s.json(target)), native, "{target}");
+    }
+    let v = s.json("/REST/v1/Locations?q=1+rue+a+ville&include=ciso2");
+    assert_eq!(v["copyright"], "fixture data");
+    let r = &bing_resources(&v)[0];
+    assert_eq!(r["address"]["addressLine"], "1 Rue A");
+    assert_eq!(r["address"]["countryRegionIso2"], "MC");
+    assert_eq!(r["confidence"], "High");
+    // maxResults cuts, as k does
+    assert_eq!(
+        bing_points(&s.json("/REST/v1/Locations?q=1+rue+a+ville&maxResults=1")),
+        native_points(&s.json("/v1/geocode?q=1+rue+a+ville&k=1"))
+    );
+    // a country this server has no sheet of answers nothing, with 200
+    assert!(bing_resources(
+        &s.json("/REST/v1/Locations?addressLine=1+rue+a&locality=ville&countryRegion=FR")
+    )
+    .is_empty());
+    assert!(bing_resources(&s.json("/REST/v1/Locations/FR/10000/ville/1%20rue%20a")).is_empty());
+    // by point, latitude first
+    let rev = s.json("/REST/v1/Locations/43.73,7.42");
+    assert_eq!(
+        bing_points(&rev),
+        native_points(&s.json("/v1/reverse?lat=43.73&lon=7.42"))
+    );
+    assert_eq!(bing_points(&rev)[0], (43.73, 7.42));
+    assert_eq!(
+        bing_points(&s.json("/REST/v1/Locations/43.73,7.42?includeEntityTypes=Postcode1,Address")),
+        bing_points(&rev)
+    );
+    assert!(bing_resources(
+        &s.json("/REST/v1/Locations/43.73,7.42?includeEntityTypes=PopulatedPlace")
+    )
+    .is_empty());
+    // refusals keep Bing's shape; suppressStatus moves the HTTP code to 200 and keeps the body's
+    for target in [
+        "/REST/v1/Locations",
+        "/REST/v1/Locations?q=a&o=xml",
+        "/REST/v1/Locations?q=a&maxResults=21",
+        "/REST/v1/Locations?q=a&maxResults=0",
+        "/REST/v1/Locations?q=a&jsonp=alert(1)",
+    ] {
+        let (status, body) = s.get(target);
+        assert_eq!(status, 400, "{target}: {body}");
+        assert!(body.contains("\"errorDetails\""), "{body}");
+    }
+    let (status, body) = s.get("/REST/v1/Locations?suppressStatus=true");
+    assert_eq!(status, 200);
+    assert!(body.contains("\"statusCode\":400"), "{body}");
+    let (status, body) = s.get("/REST/v1/Locations?q=1+rue+a+ville&jsonp=cb&jsonso=x1");
+    assert_eq!(status, 200);
+    assert!(
+        body.starts_with("cb({") && body.ends_with("},\"x1\")"),
+        "{body}"
+    );
+    assert_eq!(s.get("/REST/v1/Imagery/Map").0, 404);
+}
+
+/// The rules by which the programs of the live stand read a Nominatim answer, written in our words: GeoPulse
+/// declares `place_id` as a 32-bit integer, Frappe and Decidim read the `address` object, all of them the two
+/// coordinates as strings and `display_name`.
+#[test]
+fn the_nominatim_answers_fit_what_the_programs_of_the_stand_declare() {
+    let (_dir, bin) = sheet("nominatim-readers");
+    let s = Server::start(&bin, &[]);
+    let fits = |v: &serde_json::Value| {
+        let n = v.as_i64().expect("place_id is a number");
+        assert!((0..=i64::from(i32::MAX)).contains(&n), "place_id {n}");
+    };
+    for path in [
+        "/search?q=rue+a+1+ville&format=json&addressdetails=1",
+        "/search?q=rue+a+1+ville&addressdetails=1",
+    ] {
+        let found = s.json(path);
+        let place = &found[0];
+        fits(&place["place_id"]);
+        for key in ["lat", "lon"] {
+            assert!(place[key].as_str().unwrap().parse::<f64>().is_ok(), "{key}");
+        }
+        assert!(!place["display_name"].as_str().unwrap().is_empty());
+        assert_eq!(place["address"]["country_code"], "mc");
+        assert_eq!(place["address"]["house_number"], "1");
+        assert_eq!(place["boundingbox"].as_array().unwrap().len(), 4);
+    }
+    let reverse = s.json("/reverse?lat=43.73&lon=7.42&format=jsonv2");
+    fits(&reverse["place_id"]);
+    assert!(reverse["address"].is_object());
+    let geojson = s.json("/search?q=rue+a+1+ville&format=geojson");
+    fits(&geojson["features"][0]["properties"]["place_id"]);
+    let coded = s.json("/search?q=rue+a+1+ville&format=geocodejson");
+    fits(&coded["features"][0]["properties"]["geocoding"]["place_id"]);
+    let xml = s.get("/search?q=rue+a+1+ville&format=xml").1;
+    let id = xml.split("place_id=\"").nth(1).expect("place_id in XML");
+    fits(&serde_json::json!(id
+        .split('"')
+        .next()
+        .unwrap()
+        .parse::<i64>()
+        .unwrap()));
+}

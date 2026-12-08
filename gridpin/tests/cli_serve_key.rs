@@ -361,3 +361,40 @@ fn the_help_names_no_key() {
         .unwrap();
     assert!(!String::from_utf8_lossy(&out.stdout).contains(KEY));
 }
+
+#[test]
+fn the_bing_paths_take_the_key_from_their_address_and_deny_in_bing_shape() {
+    let dir = Scratch::dir("serve-key-bing");
+    let bin = sheet(&dir);
+    let s = Server::start(&bin, &[("GRIDPIN_SERVE_KEY", KEY)], &[]);
+    for target in [
+        format!("/REST/v1/Locations?query=Rue%20A%201%2C%20Ville&key={KEY}"),
+        format!("/rest/v1/locations?q=Rue%20A%201%2C%20Ville&Key={KEY}"),
+    ] {
+        let (status, _, body) = s.get(&target, None);
+        assert_eq!(status, 200, "{target}: {body}");
+        assert!(body.contains("Rue A"), "{body}");
+    }
+    for target in [
+        "/REST/v1/Locations?query=Rue%20A%201".to_string(),
+        "/REST/v1/Locations?query=Rue%20A%201&key=wrong".to_string(),
+        format!("/REST/v1/Locations/43.7,7.4?key={KEY}x"),
+        // the key of a Bing path opens no other path
+        format!("/REST/v1/Imagery/Map?key={KEY}"),
+        format!("/v1/geocode?q=a&key={KEY}"),
+    ] {
+        let (status, _, body) = s.get(&target, None);
+        assert_eq!(status, 401, "{target}: {body}");
+        assert!(!body.contains("Rue A") && !body.contains(KEY), "{body}");
+    }
+    let (_, _, body) = s.get("/REST/v1/Locations?query=a&key=wrong", None);
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["statusCode"], 401);
+    assert_eq!(v["authenticationResultCode"], "InvalidCredentials");
+    // the header works there too
+    let (status, _, body) = s.get(
+        "/REST/v1/Locations?query=Rue%20A%201%2C%20Ville",
+        Some(&bearer(KEY)),
+    );
+    assert_eq!(status, 200, "{body}");
+}
