@@ -1,6 +1,6 @@
 # Offline geocoding in Docker
 
-This guide is also on the site: <https://gridpin.dev/docker-geocoding>.
+This guide is also on the site: <https://gridpin.dev/from/github/docker-geocoding>.
 
 One image per country, with the address file inside and checked when the image was built. It serves the same HTTP API as gridpin serve and never connects out.
 
@@ -11,7 +11,7 @@ $ docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/gridpin/gridpin:us
 $ curl "http://127.0.0.1:8080/search?q=1600+Pennsylvania+Ave+NW,+Washington,+DC&format=json"
 ```
 
-The tag is the country code: `au`, `be`, `br`, `ca`, `cz`, `fr`, `de`, `it`, `mx`, `nl`, `nz`, `pl`, `rs`, `es`, `us`. Each tag also comes with the version, such as `us-0.10.0`, for a fixed deployment. The image is built for `linux/amd64`; on Apple silicon Docker runs it under emulation. The server inside listens on port 8080 and reports `/health` to Docker's health check; the paths and answers are the ones of [gridpin serve](https://gridpin.dev/geocoding-server).
+The tag is the country code: `au`, `be`, `br`, `ca`, `cz`, `fr`, `de`, `it`, `mx`, `nl`, `nz`, `pl`, `pt`, `rs`, `es`, `us`. Each tag also comes with the version, such as `us-0.10.0`, for a fixed deployment. The image is built for `linux/amd64`; on Apple silicon Docker runs it under emulation. The server inside listens on port 8080 and reports `/health` to Docker's health check; the paths and answers are the ones of [gridpin serve](https://gridpin.dev/from/github/geocoding-server).
 
 ## Your own file: the engine image
 

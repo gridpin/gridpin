@@ -1,6 +1,6 @@
 # Geocoding for AI agents, with no API key
 
-This guide is also on the site: <https://gridpin.dev/mcp-geocoding>.
+This guide is also on the site: <https://gridpin.dev/from/github/mcp-geocoding>.
 
 gridpin-mcp is an MCP server: your agent gets geocode, reverse and batch tools that run on your machine. Nothing to sign up for.
 
@@ -18,7 +18,7 @@ $ claude mcp add gridpin -- uvx gridpin-mcp
 }
 ```
 
-One click, if your client has a button: [Add to LM Studio](https://gridpin.dev/mcp-geocoding) · [Add to Cursor](https://gridpin.dev/mcp-geocoding) · [Add to VS Code](https://gridpin.dev/mcp-geocoding). The link opens the client and asks before it adds the server; it adds the same `uvx gridpin-mcp` entry as above. In LM Studio, a local model calls the tools like any other; small models handle tool calls less reliably than large ones.
+One click, if your client has a button: [Add to LM Studio](https://gridpin.dev/from/github/mcp-geocoding) · [Add to Cursor](https://gridpin.dev/from/github/mcp-geocoding) · [Add to VS Code](https://gridpin.dev/from/github/mcp-geocoding). The link opens the client and asks before it adds the server; it adds the same `uvx gridpin-mcp` entry as above. In LM Studio, a local model calls the tools like any other; small models handle tool calls less reliably than large ones.
 
 Tools: `list_countries`, `download_sheet`, `geocode`, `reverse`, `batch`, `extract_addresses`. The agent downloads a country file once, checked against the signed release; after that, queries never leave the machine.
 

@@ -43,7 +43,7 @@ What it does not do:
 
 1. Run GridPin on the server: `gridpin sheets fetch de` downloads the map file of Germany and checks it,
    `gridpin sheets where de` prints its path, and `gridpin serve <that path> --port 8080` answers on
-   `http://127.0.0.1:8080`. See https://gridpin.dev/docs.
+   `http://127.0.0.1:8080`. See https://gridpin.dev/from/woocommerce/docs.
 2. Install and activate this plugin.
 3. WooCommerce → Settings → General → turn on "Enable address autocomplete".
 4. WooCommerce → GridPin Address: check that the server answers and which country its file covers.

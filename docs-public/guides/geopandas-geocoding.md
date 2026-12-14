@@ -1,6 +1,6 @@
 # Offline geocoding in GeoPandas
 
-This guide is also on the site: <https://gridpin.dev/geopandas-geocoding>.
+This guide is also on the site: <https://gridpin.dev/from/github/geopandas-geocoding>.
 
 geopandas.tools.geocode takes any geopy-style geocoder. Give it GridPin and the addresses are geocoded on your machine: no API key, no rate limit, no request leaves it.
 
@@ -11,7 +11,7 @@ $ pip install gridpin-mcp geopandas geopy   # gridpin-mcp includes the engine
 $ gridpin-fetch us   # United States, 1.45 GB, verified download
 ```
 
-Covered countries and file sizes: [countries](https://gridpin.dev/countries).
+Covered countries and file sizes: [countries](https://gridpin.dev/from/github/countries).
 
 ## The geocoder class
 
@@ -75,7 +75,7 @@ places = geopandas.tools.reverse_geocode([Point(-77.0365, 38.8977)], provider=Gr
 0  POINT (-77.03655 38.89768)  1600 PENNSYLVANIA Avenue Northwest, Washington, 20500
 ```
 
-An address that is not found at all becomes an empty point. An address whose house number is not in the file still gets a point: its street, or its city. `geopandas.tools.geocode` returns only `geometry` and `address`, so this table does not say which rows are approximate. To keep `precision` and `confidence`, build the table from the engine’s answers, as in [Large tables](https://gridpin.dev/geopandas-geocoding#large).
+An address that is not found at all becomes an empty point. An address whose house number is not in the file still gets a point: its street, or its city. `geopandas.tools.geocode` returns only `geometry` and `address`, so this table does not say which rows are approximate. To keep `precision` and `confidence`, build the table from the engine’s answers, as in [Large tables](https://gridpin.dev/from/github/geopandas-geocoding#large).
 
 Each `Location` keeps the engine’s answer in `.raw`: `precision` is `house` for a door-level match, `street` and `city` are approximate. GeoPandas waits between requests only for Nominatim, so nothing slows the loop down.
 

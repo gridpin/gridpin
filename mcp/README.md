@@ -3,20 +3,20 @@
 <!-- mcp-name: io.github.gridpin/gridpin-mcp -->
 
 An [MCP](https://modelcontextprotocol.io) server that lets an agent geocode addresses with
-[GridPin](https://gridpin.dev): one memory-mapped file per country, read on your machine.
+[GridPin](https://gridpin.dev/from/mcp): one memory-mapped file per country, read on your machine.
 No API key, no rate limit, and no query leaves the machine. The only network step is
 downloading a country sheet once, verified against the signed GridPin release.
 
-Countries (release v0.12.0): Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, Netherlands, New Zealand, Poland, Serbia, Spain, United States.
+Countries (release v0.12.0): Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, Netherlands, New Zealand, Poland, Portugal, Serbia, Spain, United States.
 
 ## Common tasks
 
 - **An MCP server for offline geocoding.** `uvx gridpin-mcp` gives an agent the tools `geocode`, `reverse`, `batch` and
-  `extract_addresses` over a local country file. Guide: <https://gridpin.dev/mcp-geocoding>
+  `extract_addresses` over a local country file. Guide: <https://gridpin.dev/from/mcp/mcp-geocoding>
 - **Geocoding for AI agents with no API key.** There is no account, no key and no rate limit: the agent asks the
-  file on your machine, as many times as it needs. Countries: <https://gridpin.dev/countries>
+  file on your machine, as many times as it needs. Countries: <https://gridpin.dev/from/mcp/countries>
 - **Addresses that must not leave the machine.** No query is sent anywhere; the only network step is the one-time
-  download of a country file. Guide: <https://gridpin.dev/geocoding-privacy>
+  download of a country file. Guide: <https://gridpin.dev/from/mcp/geocoding-privacy>
 
 ## Add it to an agent
 
@@ -58,7 +58,7 @@ $ uvx --from gridpin-mcp gridpin-fetch fr
 ```
 
 One click, in a client with an install button (GitHub and PyPI do not open these links; the guide page at
-<https://gridpin.dev/mcp-geocoding> has them as buttons). Paste the link into the client's address bar or a browser:
+<https://gridpin.dev/from/mcp/mcp-geocoding> has them as buttons). Paste the link into the client's address bar or a browser:
 
 ```text
 LM Studio  lmstudio://add_mcp?name=gridpin&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJncmlkcGluLW1jcCJdfQ%3D%3D

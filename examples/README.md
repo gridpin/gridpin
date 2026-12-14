@@ -1,7 +1,7 @@
 # Examples
 
 Small, runnable examples. The two product examples below need a country sheet — download one
-from <https://gridpin.dev/docs#delivery> (no account, no key) and pass its path.
+from <https://gridpin.dev/from/github/docs#delivery> (no account, no key) and pass its path.
 
 For the quickest trial, open [`colab_quickstart.ipynb`](https://colab.research.google.com/github/gridpin/gridpin/blob/main/examples/colab_quickstart.ipynb)
 in Colab (nothing to install), or run `batch.py` against a downloaded `france.bin`.

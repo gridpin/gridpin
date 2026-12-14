@@ -1,0 +1,44 @@
+# The look of gridpin.dev: the same colours as the site's :root (light) and prefers-color-scheme: dark blocks of
+# code/site/index.html. A test compares them, so a change of the site's palette shows here as a red test.
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = "none"
+
+[server]
+maxUploadSize = 5
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+font = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+codeFont = "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
+baseFontSize = 16
+baseRadius = "8px"
+buttonRadius = "8px"
+showWidgetBorder = true
+
+[theme.light]
+primaryColor = "#b04a0d"
+backgroundColor = "#faf9f7"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#1e242b"
+linkColor = "#b04a0d"
+borderColor = "#e4e0d9"
+dataframeBorderColor = "#e4e0d9"
+codeBackgroundColor = "#f2f0ec"
+greenColor = "#2e7d4f"
+chartCategoricalColors = ["#b04a0d", "#2e7d4f", "#5c6670", "#d97a3d"]
+
+[theme.dark]
+primaryColor = "#d97a3d"
+backgroundColor = "#0e1216"
+secondaryBackgroundColor = "#151a20"
+textColor = "#e7e3dc"
+linkColor = "#d97a3d"
+borderColor = "#262d35"
+dataframeBorderColor = "#262d35"
+codeBackgroundColor = "#10151a"
+greenColor = "#5abd88"
+chartCategoricalColors = ["#d97a3d", "#5abd88", "#98a1ab", "#e08a52"]

@@ -27,12 +27,12 @@ g.close();
 ## Common tasks
 
 - **Geocode a list or a CSV of addresses in Node.js without an API key.** `g.geocodeMany(rows)` returns one list per
-  row, in input order; nothing is sent anywhere. Guide: <https://gridpin.dev/node-geocoding>
+  row, in input order; nothing is sent anywhere. Guide: <https://gridpin.dev/from/npm-node/node-geocoding>
 - **Offline reverse geocoding: coordinates to the nearest street address.** `g.reverse(lat, lon)` reads the same local
-  file. Guide: <https://gridpin.dev/reverse-geocoding>
+  file. Guide: <https://gridpin.dev/from/npm-node/reverse-geocoding>
 - **Geocode addresses that must not leave the machine.** The engine makes no network request per address, and
   `GRIDPIN_OFFLINE=1` forbids even the one-time download of a country file.
-  Guide: <https://gridpin.dev/geocoding-privacy>
+  Guide: <https://gridpin.dev/from/npm-node/geocoding-privacy>
 
-Countries, data sources and licenses: https://gridpin.dev. Engine: Apache-2.0. Country sheet data:
+Countries, data sources and licenses: https://gridpin.dev/from/npm-node. Engine: Apache-2.0. Country sheet data:
 Overture Maps and national open address sources; the optional world sheet of towns also carries place names from OpenStreetMap contributors (ODbL).

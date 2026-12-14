@@ -2,7 +2,7 @@
 
 Each row is a program whose own source or documentation lets you change the address of its geocoder, and the way to point it at `gridpin serve`. Settings were read in each project's own source or documentation, on the date in the row. No program was run against GridPin for this table: the settings come from reading, not from testing.
 
-Start the server on a country file: `gridpin serve usa.bin` answers on `127.0.0.1:8080`. Page with the same table: https://gridpin.dev/works-with
+Start the server on a country file: `gridpin serve usa.bin` answers on `127.0.0.1:8080`. Page with the same table: https://gridpin.dev/from/github/works-with
 
 | Program | Setting (where it was read) | Protocol | What to enter | Notes | Read |
 |---|---|---|---|---|---|

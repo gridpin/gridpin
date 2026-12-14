@@ -27,11 +27,11 @@ Try it after installing:
 - **Downloads:** when `download_sheet` is called, one country file from `dl.gridpin.dev`, checked against the SHA-256 in the signed release. Files are kept in `~/.cache/gridpin` unless you set `GRIDPIN_HOME` in the server's environment.
 - **Sends:** the plugin has no telemetry and no account, and its tools send addresses and coordinates nowhere. As with any download, the file host and PyPI see the request itself, not your addresses.
 
-Anything you put in the conversation, addresses included, still reaches Claude, under the terms of your Claude plan. Privacy policy: https://gridpin.dev/privacy
+Anything you put in the conversation, addresses included, still reaches Claude, under the terms of your Claude plan. Privacy policy: https://gridpin.dev/from/claude-plugin/privacy
 
 ## Quality
 
-GridPin is not the most accurate geocoder on every kind of input. Measured results against Nominatim and Photon, including the sets where they win, are at https://gridpin.dev/bench.
+GridPin is not the most accurate geocoder on every kind of input. Measured results against Nominatim and Photon, including the sets where they win, are at https://gridpin.dev/from/claude-plugin/bench.
 
 ## Data and licence
 

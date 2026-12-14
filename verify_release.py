@@ -184,7 +184,7 @@ def attestation_problems(directory: pathlib.Path, listed: dict[str, str],
     return problems
 
 
-CURRENT_RELEASE = "v0.12.0"
+CURRENT_RELEASE = "v0.13.0"
 # Changed only by the publication step, together with the site country row.
 PUBLISHED_RELEASE = "v0.12.0"
 # One catalogue for the standalone verifier and the private release tools.
@@ -246,6 +246,11 @@ RELEASE_COMPOSITIONS["v0.11.0"] = RELEASE_COMPOSITIONS["v0.10.0"] + (
 RELEASE_COMPOSITIONS["v0.12.0"] = RELEASE_COMPOSITIONS["v0.11.0"] + (
     ("czechia.bin", "cz.bin", "cz", "addresses", "cz"),
     ("cz_poi.bin", "cz_poi.bin", "cz", "poi", "cz-poi"),
+)
+# 0.13.0: Portugal joins with its places layer; the sheets and layers of 0.12.0 keep their bytes.
+RELEASE_COMPOSITIONS["v0.13.0"] = RELEASE_COMPOSITIONS["v0.12.0"] + (
+    ("portugal.bin", "pt.bin", "pt", "addresses", "pt"),
+    ("pt_poi.bin", "pt_poi.bin", "pt", "poi", "pt-poi"),
 )
 LEGACY_RELEASE_BINDINGS = {
     "inputs-2026-08-15.manifest.json": "v0.1.0",

@@ -1,6 +1,6 @@
 # Security Policy
 
-Answers for a security review (where data goes, the MVSP controls, release signatures): <https://gridpin.dev/trust>.
+Answers for a security review (where data goes, the MVSP controls, release signatures): <https://gridpin.dev/from/github/trust>.
 
 ## Supported versions
 

@@ -22,7 +22,7 @@ curl -H "Authorization: Bearer $(cat gridpin.key)" -H 'Content-Type: application
 ```
 
 `/health` answers without the key (for your host's checks). The key is one for the whole server and counts
-nothing: several keys, daily limits and a log of requests are `gridpin-pro serve` (https://gridpin.dev/pro).
+nothing: several keys, daily limits and a log of requests are `gridpin-pro serve` (https://gridpin.dev/from/github/pro).
 
 The key needs the images of the GridPin release that brings it (`--require-key`); an older image stops at start.
 

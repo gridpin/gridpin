@@ -2,7 +2,7 @@
 
 Offline geocoding in Node-RED. **The node needs a GridPin server of your own** (`gridpin serve`, or its Docker image):
 addresses stay on your machines, there is no API key and no cloud service. One file covers one country; the
-countries are listed at <https://gridpin.dev/countries>.
+countries are listed at <https://gridpin.dev/from/node-red/countries>.
 
 ## Install
 
@@ -15,13 +15,13 @@ npm install @gridpin/node-red-gridpin
 
 ## Start the server
 
-With the [GridPin program](https://gridpin.dev/docs#cli):
+With the [GridPin program](https://gridpin.dev/from/node-red/docs#cli):
 
 ```bash
 gridpin serve "$(gridpin sheets fetch fr)"     # listening on http://127.0.0.1:8080
 ```
 
-Or with Docker (the tag is the country: `au be br ca cz de es fr it mx nl nz pl rs us`; the image is linux/amd64):
+Or with Docker (the tag is the country: `au be br ca cz de es fr it mx nl nz pl pt rs us`; the image is linux/amd64):
 
 ```bash
 docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/gridpin/gridpin:fr
@@ -55,9 +55,9 @@ goes to the Catch node with a plain message (`GridPin server not running at http
 
 - **Geocode addresses in a Node-RED flow without an API key.** An address or a list of addresses in `msg.payload`
   comes back as points with their precision and a `weak` mark for answers to check.
-  What the answers mean: <https://gridpin.dev/docs>
+  What the answers mean: <https://gridpin.dev/from/node-red/docs>
 - **Turn GPS points from devices into street addresses on your own network.** `{lat, lon}` in, the nearest addresses
-  out; no cloud service sees the positions. The server behind the node: <https://gridpin.dev/geocoding-server>
+  out; no cloud service sees the positions. The server behind the node: <https://gridpin.dev/from/node-red/geocoding-server>
 
 ## Example
 

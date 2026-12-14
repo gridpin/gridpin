@@ -18,6 +18,10 @@ use crate::index::*;
 use crate::norm::normalize;
 
 const PLACE_GROUP_RADIUS_KM: f64 = 40.0;
+/// How near the largest place of a name its own-name commune must lie to answer the name, under city_tail
+/// `place_own_name` = "near" (Portugal: Cascais lies 7 km from São Domingos de Rana, the namesake Creixomil 33 km from
+/// Guimarães).
+const OWN_NAME_NEAR_KM: f64 = 15.0;
 /// A fallback answer farther than this from every centroid of the locality the query names
 /// is another town: "Friedrichstraße 100, Berlin" must not become Dortmund. Covers a city's
 /// own districts (Spandau is ~14 km from the Berlin centroid).
@@ -306,6 +310,22 @@ fn compound_house_parts(token: &str) -> Option<(usize, &str)> {
 
 fn is_five_digit_postcode(token: &str) -> bool {
     token.len() == 5 && token.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// A code longer than six digits, glued from its hyphen form by `glue_split_postcodes` ("5360-170" -> "5360170"), on a
+/// sheet with city_tail `postal_glue` = 1 whose `postal_digits` gives that length. The parser knew codes of five
+/// digits, shorter ones and six (Uzbekistan); seven were part of the street or the place, and the code never narrowed
+/// the answer: "Largo da Barreira 13, 5360-170" took a namesake in Lodões while the sheet holds the house under 5360170
+/// (Portugal, 08.12.2026: `postcode: null` in every reading, no `pc_exact` on any answer).
+fn is_glued_long_postcode(token: &str) -> bool {
+    let cfg = &crate::rules::rules().city_tail;
+    token.len() > 6
+        && token.bytes().all(|byte| byte.is_ascii_digit())
+        && cfg.get("postal_glue").map(String::as_str) == Some("1")
+        && cfg
+            .get("postal_digits")
+            .and_then(|digits| digits.parse::<usize>().ok())
+            == Some(token.len())
 }
 
 /// The sheet writes houses as spans ("21-23", city_tail `house_spans` = 1): the second number is held as
@@ -771,6 +791,8 @@ fn query_cascade_unmarked(addr: &Index, poi: Option<&Index>, q: &str, k: usize) 
         return hits;
     }
     let q = addr.without_country_segment(q);
+    let unsplit_mark = fold_ordinal_comma(addr, q);
+    let q = unsplit_mark.as_deref().unwrap_or(q);
     let exonym = exonym_rewrite(addr, q);
     let q = exonym.as_deref().unwrap_or(q);
     let unfolded = restore_unfolded_words(addr, q);
@@ -816,6 +838,8 @@ fn query_cascade_unmarked(addr: &Index, poi: Option<&Index>, q: &str, k: usize) 
     let q = unplotted.as_deref().unwrap_or(q);
     let unflat = drop_flat_marks(addr, q);
     let q = unflat.as_deref().unwrap_or(q);
+    let unfloored = drop_floor_words(addr, q);
+    let q = unfloored.as_deref().unwrap_or(q);
     if let Some(hits) = addr.query_by_form(q, k) {
         return hits;
     }
@@ -846,7 +870,7 @@ fn query_cascade_unmarked(addr: &Index, poi: Option<&Index>, q: &str, k: usize) 
             .or_else(|| postal_comma_retry(addr, q, k))
             .or_else(|| {
                 hits.first()
-                    .is_some_and(|h| h.precision == "near")
+                    .map_or(street_postal_after_silence(addr), |h| h.precision == "near")
                     .then(|| street_postal_retry(addr, q, k))
                     .flatten()
             })
@@ -854,10 +878,37 @@ fn query_cascade_unmarked(addr: &Index, poi: Option<&Index>, q: &str, k: usize) 
     };
     let hits = leading_type_retry(addr, q, k, &hits).unwrap_or(hits);
     let hits = slash_second_retry(addr, q, k, &hits).unwrap_or(hits);
+    let hits = lead_segment_retry(addr, q, k, &hits).unwrap_or(hits);
+    let hits = if particle_retry_asked(&hits) {
+        particle_retry(addr, q, k, hits.is_empty()).unwrap_or(hits)
+    } else {
+        hits
+    };
+    let hits = written_code_first(addr, q, k, &hits).unwrap_or(hits);
+    let hits = addr.written_code_street(q, k, &hits).unwrap_or(hits);
+    let hits = if written_region_differs(addr, q, &hits) {
+        Vec::new()
+    } else {
+        hits
+    };
     if let Some(crossing) = addr.crossing_answer(q, &hits) {
         return crossing;
     }
+    let hits = addr.written_town_holds(q, &hits).unwrap_or(hits);
+    let hits = if addr.numberless_guess(q, &hits) {
+        Vec::new()
+    } else {
+        hits
+    };
     let hits = escalate_to_poi(addr, poi, hits, q, k);
+    let hits = addr.numberless_street(q, &hits).unwrap_or(hits);
+    let hits = if hits.is_empty() {
+        addr.point_of_written_code(q)
+            .or_else(|| addr.zone_of_lone_code(q))
+            .unwrap_or(hits)
+    } else {
+        addr.near_replaced_by_code(q, &hits).unwrap_or(hits)
+    };
     match addr.also_after() {
         // the country's own town wins when the sheet names it exactly (every town answer is weak by rule)
         Some(world)
@@ -870,6 +921,268 @@ fn query_cascade_unmarked(addr: &Index, poi: Option<&Index>, q: &str, k: usize) 
         _ => hits,
     }
 }
+
+/// The written postcode, whole, as the sheet keys it: on a sheet with city_tail `postal_code_first` a code of
+/// `postal_digits` digits names a street or a stretch of it, and an answer under another code loses to a candidate
+/// under the code written. "Rua da Escola nº 7 2550-012 Cadaval" answered house 7 of "Travessa Escola" under another
+/// code, while "Rua Escola 7" under 2550-012 stood second; "Rua Dr. Manuel João da Silveira, 2, 9630-142" answered the
+/// namesake street on another island (Portugal, 08.12.2026: 35 such lines of the clean set, 22 of them right under the
+/// code written, 2 wrong). The first answer stays when it is under the code; the wider list is read once. None
+/// otherwise.
+fn written_code_first(addr: &Index, q: &str, k: usize, hits: &[Hit]) -> Option<Vec<Hit>> {
+    let cfg = &addr.rules.city_tail;
+    if cfg.get("postal_code_first").map(String::as_str) != Some("1") {
+        return None;
+    }
+    let digits = cfg.get("postal_digits")?.parse::<usize>().ok()?;
+    let normalized = normalize(q);
+    let code = normalized
+        .split(' ')
+        .rev()
+        .find(|t| t.len() == digits && t.bytes().all(|b| b.is_ascii_digit()))?
+        .to_owned();
+    let under_code = |h: &Hit| {
+        h.postcode
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect::<String>()
+            == code
+    };
+    if hits.first().is_none_or(under_code) {
+        return None;
+    }
+    let wide = addr.query(q, k.max(WRITTEN_CODE_WIDE));
+    let chosen = wide.iter().position(under_code)?;
+    let mut out = Vec::with_capacity(k);
+    out.push(wide[chosen].clone());
+    out.extend(
+        wide.iter()
+            .enumerate()
+            .filter(|(i, _)| *i != chosen)
+            .map(|(_, h)| h.clone())
+            .take(k.saturating_sub(1)),
+    );
+    Some(out)
+}
+
+/// On a sheet with city_tail `postal_region_digits` (n), the first answer is dropped when its postcode lies in another
+/// postal region than the code the line writes (the first n digits differ) and its commune is not the one the line
+/// names. "Rua do Carvalho, 3, 8501-857" answered a house 517 km away; "Largo Marquês de Pombal, 1, 2600-222" one
+/// 124 km away. Portugal, 09.12.2026: 48 such answers of the clean set, 42 of the distorted, 6 of the messy, none
+/// within 150 m. An answer in the commune named stays: the code written is sometimes wrong ("Rua Carlos Alberto da
+/// Mota Pinto 9, 1250-096 Lisboa" sits under 1070-046).
+fn written_region_differs(addr: &Index, q: &str, hits: &[Hit]) -> bool {
+    let cfg = &addr.rules.city_tail;
+    let Some(region) = cfg
+        .get("postal_region_digits")
+        .and_then(|v| v.parse::<usize>().ok())
+    else {
+        return false;
+    };
+    let Some(digits) = cfg
+        .get("postal_digits")
+        .and_then(|v| v.parse::<usize>().ok())
+    else {
+        return false;
+    };
+    let Some(first) = hits.first() else {
+        return false;
+    };
+    if first.flags.contains(&"commune_exact") {
+        return false;
+    }
+    let normalized = normalize(q);
+    let Some(code) = normalized
+        .split(' ')
+        .rev()
+        .find(|t| t.len() == digits && t.bytes().all(|b| b.is_ascii_digit()))
+    else {
+        return false;
+    };
+    let answer: String = first
+        .postcode
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect();
+    answer.len() >= region && code.get(..region) != answer.get(..region)
+}
+
+/// "Palácio da Justiça - Rua da Sofia, 3000-389 Coimbra", "Loja do Cidadão - Rua dos Bombeiros, 7 3060-163
+/// Cantanhede": a building or an office stands before the street, and read with it the line missed the street. On a
+/// sheet with city_tail `lead_segment_retry`, a line whose first segment (cut at ",", " - ", " – ", "|") does not open
+/// with a street-type word, and whose first answer is not on the exact street, is asked again from the first later
+/// segment that opens with one; that answer is taken only on the exact street. Portugal, 09.12.2026: clean +9,
+/// distorted +9, no loss; taking any answer of the retry gave +25 but 23 silent lines answered a wrong place.
+fn lead_segment_retry(addr: &Index, q: &str, k: usize, first: &[Hit]) -> Option<Vec<Hit>> {
+    if addr
+        .rules
+        .city_tail
+        .get("lead_segment_retry")
+        .map(String::as_str)
+        != Some("1")
+    {
+        return None;
+    }
+    if first
+        .first()
+        .is_some_and(|h| h.flags.contains(&"street_exact"))
+    {
+        return None;
+    }
+    let opens_with_type = |segment: &str| {
+        segment
+            .split_whitespace()
+            .next()
+            .map(|w| normalize(w.trim_end_matches(['.', ','])))
+            .is_some_and(|w| !w.is_empty() && addr.is_street_type(&w))
+    };
+    // segment starts: after ",", "|", or a dash standing alone between spaces
+    let mut starts = Vec::new();
+    let bytes: Vec<(usize, char)> = q.char_indices().collect();
+    for (n, &(at, c)) in bytes.iter().enumerate() {
+        let alone = |n: usize| {
+            n > 0
+                && bytes.get(n - 1).is_some_and(|(_, p)| *p == ' ')
+                && bytes.get(n + 1).is_some_and(|(_, p)| *p == ' ')
+        };
+        if c == ',' || c == '|' || ((c == '-' || c == '–') && alone(n)) {
+            starts.push(at + c.len_utf8());
+        }
+    }
+    if opens_with_type(q) {
+        return None;
+    }
+    let rest = starts
+        .into_iter()
+        .map(|at| q[at..].trim_start())
+        .find(|segment| opens_with_type(segment))?;
+    let hits = query_cascade_unmarked(addr, None, rest, k);
+    hits.first()
+        .is_some_and(|h| h.flags.contains(&"street_exact"))
+        .then_some(hits)
+}
+
+/// "Praça do Ultramar, 2, 7800-429": the sheet keeps the street without its particle ("Praça Ultramar"), and a line
+/// with a postcode but no town found no street at all: the particle variants of the street are read only inside a
+/// town. On a sheet with city_tail `particle_words`, a silent line is asked again with those words dropped, and the
+/// answer is taken only on the exact street that agrees with the code or the town written. Only a particle right after
+/// a street-type word goes: dropped everywhere, "Marquês de Pombal" read the town Pombal 109 km away (Portugal,
+/// 09.12.2026).
+fn particle_retry(addr: &Index, q: &str, k: usize, silent: bool) -> Option<Vec<Hit>> {
+    let dropped = particle_dropped(addr, q)?;
+    let hits = query_cascade_unmarked(addr, None, &dropped, k);
+    let top = hits.first()?;
+    let has = |f: &str| top.flags.contains(&f);
+    if !has("street_exact") {
+        return None;
+    }
+    if has("pc_exact") || has("commune_exact") {
+        return Some(hits);
+    }
+    // a line with no place is answered only by a street the country holds once: a namesake elsewhere is a guess
+    // ("Praça de Espanha 1" read the square of Caminha, 350 km from Lisbon's)
+    if !(silent && line_names_no_place(q)) {
+        return None;
+    }
+    // a neighbour far down the street is another house: "Rua do Engenheiro Duarte Pacheco, n.º 3" took house 1002
+    if top.precision == "near" {
+        let num = |s: &str| {
+            s.split(|c: char| !c.is_ascii_digit())
+                .find(|run| !run.is_empty())
+                .and_then(|run| run.parse::<i64>().ok())
+        };
+        let (Some(asked), Some(got)) = (num(&dropped), top.housenumber.as_deref().and_then(num))
+        else {
+            return None;
+        };
+        if (asked - got).abs() > PARTICLE_NEAR_GAP {
+            return None;
+        }
+    }
+    let wide = query_cascade_unmarked(addr, None, &dropped, PARTICLE_NAMESAKES);
+    let street = normalize(&top.street);
+    let elsewhere = wide.iter().any(|h| {
+        h.flags.contains(&"street_exact")
+            && normalize(&h.street) == street
+            && h.commune != top.commune
+    });
+    (!elsewhere).then_some(hits)
+}
+
+/// How far from the middle of a code's streets `point_of_written_code` lets any of them lie.
+const CODE_POINT_SPREAD_KM: f64 = 0.3;
+
+/// How far from the town a line writes after its code `point_of_written_code` lets the code's houses lie.
+const CODE_POINT_TOWN_KM: f64 = 25.0;
+
+/// How far a house next door may lie from the houses of the code written before that code answers instead.
+const NEAR_CODE_KM: f64 = 1.0;
+
+/// How many readings `particle_retry` looks through for a namesake of a street found with no place written.
+const PARTICLE_NAMESAKES: usize = 10;
+
+/// How far from the number written a neighbouring house may be numbered for `particle_retry` to take it on a line
+/// with no place.
+const PARTICLE_NEAR_GAP: i64 = 10;
+
+/// A line that writes a street and at most a house number, with no town and no code ("Avenida de Berna, 45A"): the
+/// particle-free reading of it is the street the line names, as the line written without the particle is read
+/// ("Avenida Berna 45" answers Lisbon's avenue). The silent line was left silent because no place agreed with it
+/// (Portugal, 10.12.2026).
+fn line_names_no_place(q: &str) -> bool {
+    let digit_run = q
+        .split(|c: char| !c.is_ascii_digit())
+        .any(|run| run.len() >= 4);
+    !digit_run
+        && q.split(',').skip(1).all(|segment| {
+            let letters = segment.chars().filter(|c| c.is_alphabetic()).count();
+            letters <= 1
+        })
+}
+
+/// `particle_retry` is asked after silence and after a first answer that agrees with neither the town nor the code
+/// written: "Avenida da Liberdade, Lisboa" answered the avenue of Évora, 130 km away, by its exact name, while the
+/// sheet keeps Lisbon's as "Avenida Liberdade" (Portugal, 09.12.2026, live probe; clean +5, distorted +4).
+fn particle_retry_asked(hits: &[Hit]) -> bool {
+    hits.first()
+        .is_none_or(|h| !h.flags.contains(&"commune_exact") && !h.flags.contains(&"pc_exact"))
+}
+
+/// The line without the particle right after a street-type word (`particle_retry`); None when there is none.
+fn particle_dropped(addr: &Index, q: &str) -> Option<String> {
+    let words: Vec<String> = addr
+        .rules
+        .city_tail
+        .get("particle_words")?
+        .split_whitespace()
+        .map(normalize)
+        .collect();
+    // only the particle right after a street-type word: in a town ("Vila Nova de Gaia") or a name ("Marquês de
+    // Pombal") it stays, else the rest of the name reads as a town
+    let parts: Vec<&str> = q.split(' ').collect();
+    let mut dropped = false;
+    let kept: Vec<&str> = parts
+        .iter()
+        .enumerate()
+        .filter(|(n, w)| {
+            let after_type = n.checked_sub(1).is_some_and(|p| {
+                let before = normalize(parts[p].trim_end_matches(['.', ',']));
+                !before.is_empty() && addr.is_street_type(&before)
+            });
+            let particle = after_type && words.contains(&normalize(w));
+            dropped |= particle;
+            !particle
+        })
+        .map(|(_, w)| *w)
+        .collect();
+    if !dropped {
+        return None;
+    }
+    Some(kept.join(" "))
+}
+
+/// How many candidates `written_code_first` reads for one under the code written.
+const WRITTEN_CODE_WIDE: usize = 10;
 
 /// "Kafkova 1224/2, 779 00 Olomouc": a Czech house carries two numbers, the house's own number before the slash and
 /// its number on the street after it, and the sheet often holds only the second ("Kafkova 2"). Read by the first
@@ -1000,6 +1313,20 @@ fn glue_split_postcodes(addr: &Index, q: &str) -> Option<String> {
     // a code written with a space and standing alone in a segment after the first ("Domažlická 909, 339 01"):
     // the place is named by the code only; a sheet that writes it so says `postal_alone_glue` (Czechia, 04.12.2026)
     let alone = cfg.get("postal_alone_glue").map(String::as_str) == Some("1");
+    // a sheet whose code is too long to be a house range ("2700 160", "4570 - 203": four and three digits) reads the
+    // two groups as its code wherever they stand in the segment, with a space or a spaced hyphen between them; the
+    // line kept no code and answered a namesake or nothing (Portugal, 10.12.2026: "Avenida Cardoso Lopes, 29- B,
+    // 2700 160" was silent while the sheet holds house 29 under 2700160)
+    let loose = cfg.get("postal_loose_glue").map(String::as_str) == Some("1");
+    // a hyphen code between two names ("Praça Conde de Agrolongo 4704-514 Braga") is the code when the sheet keeps
+    // houses under it: read as a range its first four digits became house 4704; a code the sheet does not know (a
+    // large addressee's, "3754-500") stays as written, the street name answers it
+    let known_code = |w: &str| {
+        let digits: String = w.chars().filter(char::is_ascii_digit).collect();
+        digits
+            .parse::<u32>()
+            .is_ok_and(|code| !addr.postal_roster_streets(code).is_empty())
+    };
     let mut changed = false;
     let segments: Vec<String> = q
         .split(',')
@@ -1012,8 +1339,25 @@ fn glue_split_postcodes(addr: &Index, q: &str) -> Option<String> {
             let digits_of =
                 |w: &str, n: usize| w.len() == n && w.bytes().all(|b| b.is_ascii_digit());
             let mut words: Vec<String> = Vec::with_capacity(raw.len());
+            // the words that stood as a spaced code: only they are read as the code wherever they stand; a code
+            // written in its hyphen form between two names keeps its old reading (Portugal, 10.12.2026: gluing
+            // "3754-500" of a town hall silenced eleven lines of the clean set that the street name answered)
+            let mut loose_at: Vec<usize> = Vec::new();
             let mut i = 0;
             while i < raw.len() {
+                if loose && digits_of(raw[i], split) {
+                    let dash = |w: &str| matches!(w, "-" | "–" | "−");
+                    let rest = digits - split;
+                    let spaced = raw.get(i + 1).is_some_and(|w| dash(w))
+                        && raw.get(i + 2).is_some_and(|w| digits_of(w, rest));
+                    if spaced || raw.get(i + 1).is_some_and(|w| digits_of(w, rest)) {
+                        let tail = if spaced { raw[i + 2] } else { raw[i + 1] };
+                        loose_at.push(words.len());
+                        words.push(format!("{}-{}", raw[i], tail));
+                        i += if spaced { 3 } else { 2 };
+                        continue;
+                    }
+                }
                 let pair = i + 1 < raw.len()
                     && digits_of(raw[i], split)
                     && digits_of(raw[i + 1], digits - split)
@@ -1043,6 +1387,8 @@ fn glue_split_postcodes(addr: &Index, q: &str) -> Option<String> {
             let at = (0..words.len()).find(|&i| {
                 is_code(&words[i])
                     && (i == 0
+                        || loose_at.contains(&i)
+                        || (loose && known_code(&words[i]))
                         || ((n > 0
                             || words[..i]
                                 .iter()
@@ -1627,6 +1973,19 @@ fn postal_comma_retry(addr: &Index, q: &str, k: usize) -> Option<Vec<Hit>> {
     .then_some(hits)
 }
 
+/// On a sheet with city_tail `street_postal_silent`, the code is dropped also when the line found nothing: the code
+/// written is not the one the sheet keeps on the street ("Rua Carolina Ferreira Ribeiro, 2400-095 Leiria": the sheet
+/// keeps 2410-095; "Rua Virgílio Correia, 3004-503 Coimbra": a code of one large addressee), and read with it the line
+/// was silent, while the street and the town answer the street (Portugal, 09.12.2026). The answer stands under the
+/// same conditions as after a house next door: the written street, exact, in the town the line names.
+fn street_postal_after_silence(addr: &Index) -> bool {
+    addr.rules
+        .city_tail
+        .get("street_postal_silent")
+        .map(String::as_str)
+        == Some("1")
+}
+
 /// "Na Podole, Beroun" for "Na Podole, 266 01 Beroun", on a sheet with city_tail `street_postal_retry`: when the address
 /// part carries no digit, a later part that opens with a postal code (the sheet's length, glued or split) and goes on
 /// with a town loses the code. Read with it, the code was taken as the house number, and the line answered house 739 of
@@ -1815,6 +2174,130 @@ fn split_house_from_postcode(addr: &Index, q: &str) -> Option<String> {
     let mut out: Vec<String> = words.iter().map(|w| w.to_string()).collect();
     out[at] = format!("{house} {first}-{code}");
     Some(out.join(" "))
+}
+
+/// The query with the comma or dot between a letter and an ordinal mark dropped ("n,º 845" and "n.º 845" -> "nº 845",
+/// "D,ª Maria II" -> "Dª Maria II"), on a sheet with city_tail `ordinal_comma`: the comma cut the line in two before the
+/// house number, and the dot kept the mark from being read as the sheet's number word, so the street lost its number
+/// (Portugal, 08.12.2026: the clean set wrote "n,º" in 138 lines and "n.º" in 142; "Rua da Boavista, n,º 845 4820-703
+/// Fafe" and "… n.º 845 …" were silent, "nº 845" answers the house). A comma before a mark never parts an address.
+/// None for every other query.
+fn fold_ordinal_comma(addr: &Index, q: &str) -> Option<String> {
+    if addr
+        .rules
+        .city_tail
+        .get("ordinal_comma")
+        .map(String::as_str)
+        != Some("1")
+    {
+        return None;
+    }
+    let chars: Vec<char> = q.chars().collect();
+    let mut out = String::with_capacity(q.len());
+    let mut changed = false;
+    for (i, &c) in chars.iter().enumerate() {
+        if matches!(c, ',' | '.')
+            && i > 0
+            && chars[i - 1].is_alphabetic()
+            && chars
+                .get(i + 1)
+                .is_some_and(|n| matches!(n, 'º' | 'ª' | '°'))
+        {
+            changed = true;
+        } else {
+            out.push(c);
+        }
+    }
+    changed.then_some(out)
+}
+
+/// The query without the floor and side written after the house ("Rua Direita, nº27, 1º andar, 9050-014 Funchal",
+/// "Av. Aquilino Ribeiro, 107, r/c esq, …"), on a sheet whose city_tail `floor_words` lists the words ("r/c andar esq
+/// dto …"): a listed word or an ordinal ("1º", "2ª") after a word that starts with a digit is dropped from its part of
+/// the line, and a part made only of such words goes whole. Read as written, the floor took the street's or the town's
+/// place and the line was silent (Portugal, 08.12.2026: 180 of 718 silent lines of the clean set wrote a floor or a
+/// side). A number word with its mark glued to the number ("Nº18") goes first when `number_words` lists the word. An ordinal
+/// before any number stays: it names a street ("1º de Maio"). None for every other query.
+fn drop_floor_words(addr: &Index, q: &str) -> Option<String> {
+    let cfg = &addr.rules.city_tail;
+    let words: Vec<String> = cfg
+        .get("floor_words")?
+        .split_whitespace()
+        .map(str::to_lowercase)
+        .collect();
+    let ordinal = |w: &str| {
+        let core = w.trim_end_matches('.');
+        let digits = core.chars().take_while(char::is_ascii_digit).count();
+        (1..=2).contains(&digits) && matches!(&core[digits..], "º" | "ª" | "°" | ".º" | ".ª")
+    };
+    let floorish = |w: &str| {
+        let low = w
+            .trim_matches(|c: char| matches!(c, ',' | ';'))
+            .to_lowercase();
+        let bare = low.trim_end_matches('.');
+        words.iter().any(|x| x == bare || *x == low) || ordinal(&low)
+    };
+    let marks: Vec<String> = cfg
+        .get("number_words")
+        .map(|m| m.split_whitespace().map(str::to_lowercase).collect())
+        .unwrap_or_default();
+    // "Nº18" -> "18": a listed number word with its ordinal mark, glued to the digits, goes (the number words are
+    // dropped earlier in the cascade, before this split); a listed word without the mark is parted ("N5" -> "N 5")
+    let unglued: String = q
+        .split(' ')
+        .map(|w| {
+            let cut = w.find(|c: char| c.is_ascii_digit());
+            match cut {
+                Some(at) if at > 0 => {
+                    let head = w[..at].trim_end_matches('.').to_lowercase();
+                    if !marks.contains(&head) {
+                        w.to_owned()
+                    } else if head.ends_with(['º', '°']) {
+                        w[at..].to_owned()
+                    } else {
+                        format!("{} {}", &w[..at], &w[at..])
+                    }
+                }
+                _ => w.to_owned(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut changed = unglued != q;
+    let mut parts: Vec<String> = Vec::new();
+    let mut seen_number = false;
+    for part in unglued.split(',') {
+        let tokens: Vec<&str> = part.split_whitespace().collect();
+        if seen_number
+            && !tokens.is_empty()
+            && tokens
+                .iter()
+                .all(|w| floorish(w) || matches!(*w, "-" | "/"))
+        {
+            changed = true;
+            continue;
+        }
+        let mut kept: Vec<&str> = Vec::with_capacity(tokens.len());
+        let mut dropped = false;
+        for w in &tokens {
+            if seen_number && floorish(w) {
+                dropped = true;
+                continue;
+            }
+            kept.push(w);
+            if w.starts_with(|c: char| c.is_ascii_digit()) && !ordinal(&w.to_lowercase()) {
+                seen_number = true;
+            }
+        }
+        if dropped {
+            changed = true;
+            let lead = if part.starts_with(' ') { " " } else { "" };
+            parts.push(format!("{lead}{}", kept.join(" ")));
+        } else {
+            parts.push(part.to_owned());
+        }
+    }
+    changed.then(|| parts.join(","))
 }
 
 /// The query without a flat written with its mark after the house ("Szersznika 3 m. 24" -> "Szersznika 3",
@@ -3244,6 +3727,96 @@ fn place_in_region(table: &HashMap<String, String>, h: &Hit, code: &str) -> bool
     })
 }
 
+/// The line holds no number but its full postal code (written or glued to seven digits) and the days of street names
+/// that are dates ("25 de Abril", "1º de Maio", the month among `months`).
+fn line_writes_no_house_number(q: &str, months: &[String]) -> bool {
+    let line = match written_postal_code_span(q) {
+        Some((start, end, _)) => q
+            .chars()
+            .take(start)
+            .chain(std::iter::once(' '))
+            .chain(q.chars().skip(end))
+            .collect::<String>(),
+        None => q.to_owned(),
+    };
+    let words: Vec<String> = line
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(normalize)
+        .collect();
+    let mut glued = 0;
+    for (i, w) in words.iter().enumerate() {
+        if !w.chars().any(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        let day = w.trim_end_matches(['o', 'a', 'º', 'ª']);
+        let dated = !day.is_empty()
+            && day.len() <= 2
+            && day.chars().all(|c| c.is_ascii_digit())
+            && words.get(i + 1).is_some_and(|d| d == "de")
+            && words.get(i + 2).is_some_and(|m| months.contains(m));
+        if dated {
+            continue;
+        }
+        if w.len() == 7 && w.chars().all(|c| c.is_ascii_digit()) && glued == 0 {
+            glued += 1;
+            continue;
+        }
+        return false;
+    }
+    true
+}
+
+/// The Portuguese postal code a line writes, "3140-273", "3140 - 273" or "3140–273", as 3140273: four digits, a
+/// dash, three digits, and no digit right before or after.
+fn written_postal_code(q: &str) -> Option<u32> {
+    written_postal_code_span(q).map(|(_, _, code)| code)
+}
+
+/// The last such code of the line with its span in chars (start, end).
+fn written_postal_code_span(q: &str) -> Option<(usize, usize, u32)> {
+    let c: Vec<char> = q.chars().collect();
+    let digits = |from: usize, n: usize| {
+        (from + n <= c.len()) && c[from..from + n].iter().all(char::is_ascii_digit)
+    };
+    (0..c.len()).rev().find_map(|i| {
+        if !digits(i, 4) || (i > 0 && c[i - 1].is_ascii_digit()) {
+            return None;
+        }
+        let mut j = i + 4;
+        while j < c.len() && c[j] == ' ' {
+            j += 1;
+        }
+        if j >= c.len() || !matches!(c[j], '-' | '–' | '—') {
+            return None;
+        }
+        j += 1;
+        while j < c.len() && c[j] == ' ' {
+            j += 1;
+        }
+        if !digits(j, 3) || c.get(j + 3).is_some_and(char::is_ascii_digit) {
+            return None;
+        }
+        let text: String = c[i..i + 4].iter().chain(&c[j..j + 3]).collect();
+        text.parse().ok().map(|code| (i, j + 3, code))
+    })
+}
+
+/// The line with its written postal code glued ("Rua S Pedro 3750-742 Águeda" → "Rua S Pedro 3750742 Águeda"):
+/// normalization reads "3750-742" as a range of houses and keeps 3750, and the code is lost.
+fn glue_written_postal_code(q: &str) -> std::borrow::Cow<'_, str> {
+    match written_postal_code_span(q) {
+        Some((start, end, code)) => {
+            let c: Vec<char> = q.chars().collect();
+            let mut out: String = c[..start].iter().collect();
+            out.push_str(&format!("{code:07}"));
+            out.extend(&c[end..]);
+            std::borrow::Cow::Owned(out)
+        }
+        None => std::borrow::Cow::Borrowed(q),
+    }
+}
+
 fn escalate_to_poi(
     addr: &Index,
     poi: Option<&Index>,
@@ -3254,6 +3827,16 @@ fn escalate_to_poi(
     let Some(p) = poi else { return hits };
     if !hits.first().is_none_or(hit_is_weak) {
         return hits; // address answer is confident — skip the POI layer entirely
+    }
+    let named_only = addr.places_named_only();
+    if named_only
+        && hits.first().is_some_and(|h| {
+            matches!(h.precision, "house" | "interp" | "near" | "street")
+                && !h.flags.contains(&TOWN_NOT_ON_SHEET)
+        })
+    {
+        // the written street was found: a place whose name merely holds its words is not the address (§560)
+        return hits;
     }
     if poi_q.is_empty() {
         return hits;
@@ -3280,6 +3863,9 @@ fn escalate_to_poi(
     } else if let Some(near) = places_in_named_district(p, ph.first(), poi_q, k) {
         // «Godesberger Stadthalle, Bad Godesberg»: the query names a district the address sheet has no town for (§337)
         ph = near;
+    }
+    if named_only {
+        ph.retain(|h| addr.place_named_by_line(poi_q, h));
     }
     doubt_place_kind_only(&mut ph);
     let better = match (ph.first(), hits.first()) {
@@ -4397,6 +4983,73 @@ fn place_only_with_comma(raw: &str) -> Option<String> {
         .iter()
         .all(|w| !w.bytes().any(|b| b.is_ascii_digit()))
         .then(|| format!("{}, {}", place.join(" "), tail.join(" ")))
+}
+
+/// "7552 CHAPEL RIDGE RD CHARLOTTE NC, CHARLOTTE, NC": the street segment repeats the city of the
+/// tail (and its region) after the street; the repeat is read past, the tail stays the place. Only
+/// the city the tail itself names is cut, and a street is left in front of it (US cadastres,
+/// 11.12.2026: five Charlotte rows answered a "Charlotte …" street 7–21 km away).
+fn strip_repeated_city(raw: &str) -> Option<String> {
+    if !street_type_last() {
+        return None;
+    }
+    let tail = city_tail(raw)?;
+    let (head, rest) = raw.split_once(',')?;
+    let city: Vec<String> = tail.city.split_whitespace().map(normalize).collect();
+    if city.is_empty() {
+        return None;
+    }
+    // The city must be written again after the comma: "135 AUBURN AVE NE ATLANTA, GEORGIA 30303" names
+    // its city only once, in front of the comma, and keeps it.
+    let next: Vec<String> = rest
+        .split(',')
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .map(normalize)
+        .collect();
+    if next != city {
+        return None;
+    }
+    let mut toks: Vec<&str> = head.split_whitespace().collect();
+    let region_code = tail.region.as_deref().map(normalize);
+    let is_region = |w: &str| {
+        let w = normalize(w);
+        Some(&w) == region_code.as_ref() || (!tail.region_word.is_empty() && w == tail.region_word)
+    };
+    if toks.last().is_some_and(|w| is_region(w)) {
+        toks.pop();
+    }
+    if toks.len() < city.len() + 2 {
+        return None;
+    }
+    let cut = toks.len() - city.len();
+    if toks[cut..]
+        .iter()
+        .map(|w| normalize(w))
+        .ne(city.iter().cloned())
+    {
+        return None;
+    }
+    // The street ends with its type word in front of the repeat: "12 QUEEN CHARLOTTE" and
+    // "394 CHEMIN DE LAVALTRIE, LAVALTRIE" carry the city in the street's own name and keep it.
+    if !is_street_type_word(&normalize(toks[cut - 1])) {
+        return None;
+    }
+    toks.truncate(cut);
+    Some(format!("{},{}", toks.join(" "), rest))
+}
+
+/// The named city holds the written street at the written number in itself (an interpolation or a
+/// close neighbour), and the umbrella's answer is the same street of the next town read off range
+/// points: that answer settles nothing better than the city's.
+fn same_street_elsewhere(best: &Hit, wide: &Hit, raw: &str) -> bool {
+    best.flags.contains(&"street_exact")
+        && best.flags.contains(&"commune_exact")
+        && matches!(best.precision, "interp" | "near")
+        && !neighbour_far_from_written(best, raw)
+        && wide.flags.contains(&"range")
+        && normalize(&best.street) == normalize(&wide.street)
 }
 
 fn strip_unit_designators(raw: &str) -> Option<String> {
@@ -6144,6 +6797,9 @@ fn strong_first(hits: &[(Hit, [f32; N_FEATS])]) -> bool {
 /// 43 of them farther than 150 m).
 fn code_read_as_house(raw: &str, rewritten: &str, hits: &[(Hit, [f32; N_FEATS])]) -> bool {
     let cfg = &crate::rules::rules().city_tail;
+    if cfg.get("postal_hyphen_house_guard").map(String::as_str) == Some("1") {
+        return house_from_code_only(cfg, raw, hits);
+    }
     if cfg.get("postal_hyphen_guard").map(String::as_str) != Some("1") {
         return false;
     }
@@ -6179,6 +6835,52 @@ fn code_read_as_house(raw: &str, rewritten: &str, hits: &[(Hit, [f32; N_FEATS])]
         }
     }
     true
+}
+
+/// The hyphen form's answer is any house (`house`, `interp`, `near`) while the line writes no number but its code: on a
+/// sheet with city_tail `postal_hyphen_house_guard` the hyphen splits the glued code into two words, and its first group
+/// is the only number a house reading can take. "Avenida Dr. António José de Almeida, 3720-239" came back as "3720-239",
+/// read house 3720 and answered house 422 next door in Viseu, 51 km away, over the street under the code written
+/// (Portugal, 08.12.2026: 318 lines of the clean set without a house number answered `near`, 202 of them farther than
+/// 150 m). A line with a house number of its own keeps the hyphen form ("Av. Joaquim José Fernandes 72, 2830-383
+/// Barreiro": the sheet keeps the house under 2835-375, and only this reading reaches it).
+fn house_from_code_only(
+    cfg: &HashMap<String, String>,
+    raw: &str,
+    hits: &[(Hit, [f32; N_FEATS])],
+) -> bool {
+    let Some((first, _)) = hits.first() else {
+        return false;
+    };
+    if !matches!(first.precision, "house" | "interp" | "near") {
+        return false;
+    }
+    let digits = cfg
+        .get("postal_digits")
+        .and_then(|d| d.parse::<usize>().ok())
+        .unwrap_or(0);
+    let split = cfg
+        .get("postal_split")
+        .and_then(|d| d.parse::<usize>().ok())
+        .unwrap_or(0);
+    let runs: Vec<&str> = raw
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let mut i = 0;
+    while i < runs.len() {
+        if runs[i].len() == digits {
+            i += 1;
+        } else if i + 1 < runs.len()
+            && runs[i].len() == split
+            && runs[i].len() + runs[i + 1].len() == digits
+        {
+            i += 2;
+        } else {
+            return false;
+        }
+    }
+    !runs.is_empty()
 }
 
 fn postal_retry(raw: &str) -> Option<String> {
@@ -9675,6 +10377,9 @@ pub struct Index {
     /// compact, immutable open-time projection lets typed product predicates
     /// prove uniqueness independently of the street FST's source key.
     de_postcode_streets: Box<[(u32, u32)]>,
+    /// On a sheet with city_tail `postal_roster`: every (postcode, street id) pair, sorted, built at open from the
+    /// street metadata (`build_postal_roster`); empty elsewhere.
+    postal_roster: Box<[(u32, u32)]>,
     /// DE-only normalized display-street → every source street id for display
     /// identities that contain at least one wholly postcode-less street.  P5
     /// cannot use `streets_fst`: its key is the source `nom_voie_norm`, which
@@ -10174,6 +10879,7 @@ impl Index {
             words_fst,
             word_postings: sl(SEC_WORD_POSTINGS),
             de_postcode_streets: Vec::new().into_boxed_slice(),
+            postal_roster: Vec::new().into_boxed_slice(),
             de_blank_postcode_display_streets: DeBlankPostcodeDisplayProjection::default(),
             commune_coords: sl(SEC_COMMUNE_COORDS),
             rep_lookup,
@@ -10192,6 +10898,7 @@ impl Index {
             also: None,
             also_after: None,
         };
+        index.postal_roster = index.build_postal_roster();
         if index.country() == Some("de") {
             index.de_postcode_streets = index.build_de_postcode_streets()?;
             index.de_blank_postcode_display_streets =
@@ -10516,6 +11223,340 @@ impl Index {
             ranges,
             sids: sids.into_boxed_slice(),
         })
+    }
+
+    /// The roster of a sheet whose postcode names a street or a stretch of it (city_tail `postal_roster`, Portugal):
+    /// each street id under each of its postcodes, read from the street's own postcode or, for a street under several,
+    /// from its house postcode dictionary. Only postcodes of `postal_digits` digits enter.
+    fn build_postal_roster(&self) -> Box<[(u32, u32)]> {
+        if self
+            .rules
+            .city_tail
+            .get("postal_roster")
+            .map(String::as_str)
+            != Some("1")
+        {
+            return Vec::new().into_boxed_slice();
+        }
+        let Some(digits) = self
+            .rules
+            .city_tail
+            .get("postal_digits")
+            .and_then(|d| d.parse::<usize>().ok())
+        else {
+            return Vec::new().into_boxed_slice();
+        };
+        let code_of = |text: &str| -> Option<u32> {
+            let only: String = text.chars().filter(char::is_ascii_digit).collect();
+            (only.len() == digits).then(|| only.parse().ok()).flatten()
+        };
+        let street_count = self.streets_meta.len() / STREET_META_SIZE;
+        let mut postings = Vec::with_capacity(street_count);
+        for raw_sid in 0..street_count {
+            let Ok(sid) = u32::try_from(raw_sid) else {
+                break;
+            };
+            let metadata = self.street_meta(sid);
+            if metadata.postcode_disp_off == PC_DISP_AMBIGUOUS {
+                if let Some((_, dictionary_byte, dictionary_count, _)) =
+                    self.house_block_layout(sid, &metadata)
+                {
+                    for id in 1..=dictionary_count {
+                        let offset =
+                            self.house_postcode_offset(dictionary_byte, dictionary_count, id);
+                        if let Some(code) = code_of(self.name(offset)) {
+                            postings.push((code, sid));
+                        }
+                    }
+                }
+            } else if metadata.postcode_disp_off != 0 {
+                if let Some(code) = code_of(self.name(metadata.postcode_disp_off)) {
+                    postings.push((code, sid));
+                }
+            } else if metadata.postcode != 0 {
+                if let Some(code) = code_of(&metadata.postcode.to_string()) {
+                    postings.push((code, sid));
+                }
+            }
+        }
+        postings.sort_unstable();
+        postings.dedup();
+        postings.into_boxed_slice()
+    }
+
+    /// The streets of the roster under one postcode (`postal_roster`).
+    fn postal_roster_streets(&self, code: u32) -> &[(u32, u32)] {
+        let start = self.postal_roster.partition_point(|&(c, _)| c < code);
+        let end = self.postal_roster.partition_point(|&(c, _)| c <= code);
+        &self.postal_roster[start..end]
+    }
+
+    /// "Rua Direita 1, 3500-061 Viseu" answered the Rua Direita of Silgueiros, 14 km away, though the code written
+    /// names the stretch of Viseu; "Praça do Ultramar, 1, 7800-429" (the sheet keeps "Praça Municipio" under the code)
+    /// answered nothing. On a sheet with city_tail `postal_roster`, a line whose code of `postal_digits` digits is not
+    /// the first answer's is answered from the streets the sheet keeps under that very code: the one whose name
+    /// shares most words with the line (at least half, street types, particles, numbers and "nº" aside; a street type
+    /// written that does not fit the street's own drops it; a tie of two names answers nothing), with the number written; an answer without a house (the street's middle) replaces only silence. A
+    /// code of its own with no fitting street under it, on silence, is read in its zone (the first `postal_split`
+    /// digits) with two thirds of the words shared. Portugal, 09.12.2026: by the saved answers clean +167 −9, distorted
+    /// +123 −5, messy +40 −7, the owner's points +12 −4. None otherwise.
+    pub(crate) fn written_code_street(&self, q: &str, k: usize, hits: &[Hit]) -> Option<Vec<Hit>> {
+        const ZONE_LEAST: f64 = 0.67;
+        const ORDINAL_WORDS: [&str; 10] = [
+            "primeiro", "segundo", "terceiro", "quarto", "quinto", "sexto", "setimo", "oitavo",
+            "nono", "decimo",
+        ];
+        if self.postal_roster.is_empty() {
+            return None;
+        }
+        let cfg = &self.rules.city_tail;
+        let digits = cfg.get("postal_digits")?.parse::<usize>().ok()?;
+        let particles: Vec<String> = cfg
+            .get("particle_words")
+            .map(|w| w.split_whitespace().map(normalize).collect())
+            .unwrap_or_default();
+        // Floors, shops and buildings the line writes ("Lt. 31 Loja Dta.", "r/c Esq.") are not the street's name:
+        // the sheet's own lists of them (`floor_words`, `junk_tail`) stay out of the comparison.
+        let noise: Vec<String> = ["floor_words", "junk_tail"]
+            .iter()
+            .filter_map(|key| cfg.get(*key))
+            .flat_map(|w| w.split_whitespace().map(normalize))
+            .flat_map(|w| w.split(' ').map(str::to_owned).collect::<Vec<_>>())
+            .collect();
+        // "Rua S Pedro 3750-742 Águeda": with no comma before the code, normalization reads it as houses 3750–742
+        let normalized = if digits == 7 {
+            normalize(&glue_written_postal_code(q))
+        } else {
+            normalize(q)
+        };
+        let toks: Vec<&str> = normalized.split(' ').filter(|t| !t.is_empty()).collect();
+        let at = toks
+            .iter()
+            .rposition(|t| t.len() == digits && t.bytes().all(|b| b.is_ascii_digit()))?;
+        let code_text = toks[at];
+        let code: u32 = code_text.parse().ok()?;
+        let under = |h: &Hit| {
+            h.postcode
+                .chars()
+                .filter(char::is_ascii_digit)
+                .collect::<String>()
+                == code_text
+        };
+        if hits.first().is_some_and(under) {
+            return None;
+        }
+        let head = &toks[..at];
+        let words = |text: &[&str]| -> std::collections::BTreeSet<String> {
+            text.iter()
+                .filter(|w| {
+                    w.len() > 1
+                        && !w.bytes().any(|b| b.is_ascii_digit())
+                        && !w.ends_with(['º', '°', 'ª'])
+                        && !self.is_street_type(w)
+                        && !particles.iter().any(|p| p == *w)
+                        && !noise.iter().any(|n| n == *w)
+                        // the sheet writes "Rua S Pedro" (CTT: S = São), and a one-letter word is not compared
+                        && **w != "sao"
+                        // a number written as a word is the number the sheet writes ("Primeiro de Maio" is "1 de Maio"),
+                        // and numbers are not compared
+                        && !ORDINAL_WORDS.contains(&**w)
+                })
+                .map(|w| (*w).to_owned())
+                .collect()
+        };
+        let asked = words(head);
+        // A street named by a number alone ("Rua 20 n.º 753, 4500-266 Espinho"): no word to compare, the number
+        // right after the street type is the name, and only a street of the sheet named so by that number fits.
+        // The cascade may already have taken the type off ("20 753, 4500266" for "Rua 20 n.º 753"): with no type, a
+        // line of two numbers before its code reads the first as the street's.
+        let numbered = if asked.is_empty() {
+            let digits_only = |w: &&str| w.bytes().all(|b| b.is_ascii_digit());
+            let name_number = match head.iter().position(|w| self.is_street_type(w)) {
+                Some(at_type) => head.get(at_type + 1)?,
+                None if head.len() == 2 && head.iter().all(digits_only) => &head[0],
+                None => return None,
+            };
+            ((1..=3).contains(&name_number.len())
+                && name_number.bytes().all(|b| b.is_ascii_digit()))
+            .then_some(*name_number)
+        } else {
+            None
+        };
+        if asked.is_empty() && numbered.is_none() {
+            return None;
+        }
+        // The street type written ("Av.", "Tv.", "Rua") against the street's own: an abbreviation fits the full form
+        // when its letters run through it in order from the same first letter ("tv" in "travessa", "pc" in
+        // "praca"). Two types named and not fitting: another street ("Rua de São Pedro" is not "Travessa S Pedro").
+        let written_type = head.iter().find(|w| self.is_street_type(w)).copied();
+        let fits = |short: &str, full: &str| {
+            let mut rest = full.chars();
+            short.chars().next() == full.chars().next()
+                && short.chars().all(|c| rest.by_ref().any(|f| f == c))
+        };
+        // The street of a set of roster postings that fits the line best: (share of words, street id, name), and
+        // whether two names tie on it.
+        let pick = |postings: &[(u32, u32)],
+                    least: f64|
+         -> (Option<(f64, Vec<u32>, String)>, bool) {
+            let mut best: Option<(f64, usize, u32, String, String)> = None;
+            let mut tie = false;
+            let mut seen: Vec<(String, u32)> = Vec::new();
+            for &(_, sid) in postings {
+                let meta = self.street_meta(sid);
+                let name = normalize(self.name(meta.name_off));
+                let own = words(&name.split(' ').collect::<Vec<_>>());
+                // The place the line names beside the street ("AV. 1º DE MAIO, VALE AMOREIRA, 2835-204") is not a
+                // word of the street's name: the words of the candidate's own place that its name lacks are left out.
+                let town = normalize(self.commune_name(meta.commune_id));
+                let asked: std::collections::BTreeSet<String> = asked
+                    .iter()
+                    .filter(|w| own.contains(*w) || !town.split(' ').any(|t| t == w.as_str()))
+                    .cloned()
+                    .collect();
+                // A title the sheet keeps abbreviated ("Rua Alm Reis", "Praça Gen Barbosa") shares its word with the
+                // full one written: a word of at most four letters fits a longer one when its letters run through it.
+                let same = |a: &str, b: &str| {
+                    a == b || {
+                        let (short, long) = if a.len() < b.len() { (a, b) } else { (b, a) };
+                        (2..=4).contains(&short.len())
+                            && !short.ends_with(['a', 'e', 'i', 'o', 'u'])
+                            && fits(short, long)
+                            && (short.len() > 2 || short.chars().last() == long.chars().last())
+                    }
+                };
+                let shared = asked
+                    .iter()
+                    .filter(|a| own.iter().any(|o| same(a, o)))
+                    .count();
+                let exact = asked.intersection(&own).count();
+                let union = asked.len() + own.len() - shared.min(own.len());
+                let by_number = numbered
+                    .map(|n| own.is_empty() && name.split(' ').skip(1).collect::<Vec<_>>() == [n]);
+                if by_number == Some(false) || (union == 0 && by_number.is_none()) {
+                    continue;
+                }
+                let score = if by_number == Some(true) {
+                    1.0
+                } else {
+                    shared as f64 / union as f64
+                };
+                if score < least {
+                    continue;
+                }
+                let own_type = name.split(' ').find(|w| self.is_street_type(w));
+                if let (Some(w), Some(o)) = (written_type, own_type) {
+                    if !(fits(w, o) || fits(o, w)) {
+                        continue;
+                    }
+                }
+                // Two spellings of one street under one code ("Avenida Marquês de Pombal", "Avenida Mq Pombal"): the
+                // one sharing more words letter for letter goes first; a tie is a tie only on both counts.
+                let key = (score, exact);
+                // One street written two ways ("Avenida de Olivença", "Avenida Olivenca"): the same type and the
+                // same words that count are one street, not a tie; another type is another street.
+                let identity = format!("{} {:?}", own_type.unwrap_or(""), own);
+                seen.push((identity.clone(), sid));
+                match &best {
+                    Some((s, e, _, _, same_street))
+                        if (score - s).abs() < 1e-9 && exact == *e && *same_street != identity =>
+                    {
+                        tie = true
+                    }
+                    Some((s, e, _, _, _))
+                        if score < *s - 1e-9 || ((score - s).abs() < 1e-9 && exact <= *e) => {}
+                    _ => {
+                        tie = false;
+                        best = Some((key.0, key.1, sid, name, identity));
+                    }
+                }
+            }
+            // every way the sheet writes the chosen street, each with its own houses
+            let found = best.map(|(score, _, _, name, identity)| {
+                let ways: Vec<u32> = seen
+                    .iter()
+                    .filter(|(same, _)| *same == identity)
+                    .map(|&(_, sid)| sid)
+                    .collect();
+                (score, ways, name)
+            });
+            (found, tie)
+        };
+        let (found, tie) = pick(self.postal_roster_streets(code), 0.5);
+        if tie {
+            return None;
+        }
+        // A code of its own (a court, a town hall, a company: "Palácio da Justiça, Rua Marquês do Funchal,
+        // 9004-548") keeps no street under it: when nothing under the code fits and the line has no answer at
+        // all, its street is looked for in the code's zone (the first `postal_split` digits, "9004").
+        let (score, ways, name) = match found {
+            Some(found) => found,
+            None if hits.is_empty() => {
+                let zone_digits = cfg.get("postal_split")?.parse::<u32>().ok()?;
+                let width =
+                    10u32.checked_pow(u32::try_from(digits).ok()?.checked_sub(zone_digits)?)?;
+                let first = code / width * width;
+                let start = self.postal_roster.partition_point(|&(c, _)| c < first);
+                let end = self
+                    .postal_roster
+                    .partition_point(|&(c, _)| c < first + width);
+                match pick(&self.postal_roster[start..end], ZONE_LEAST) {
+                    (Some(found), false) => found,
+                    _ => return None,
+                }
+            }
+            None => return None,
+        };
+        // The number is the first one the line writes that is not part of the street's own name ("EN 231",
+        // "Rua 1 de Maio"): floors and shop numbers come after it ("nº 1854 / 74", "nº 13 - 1.º").
+        let own_words: Vec<&str> = name.split(' ').collect();
+        let number = head
+            .iter()
+            .find(|t| {
+                (1..=4).contains(&t.len())
+                    && t.bytes().all(|b| b.is_ascii_digit())
+                    && !own_words.contains(t)
+            })
+            .and_then(|t| t.parse::<u32>().ok());
+        let qwords: Vec<Vec<char>> = asked.iter().map(|w| w.chars().collect()).collect();
+        let features = Feats {
+            street_exact: score >= 1.0,
+            street_fuzzy: score < 1.0,
+            pc_exact: true,
+            pc_dept: true,
+            ..Default::default()
+        };
+        // Of the ways the sheet writes the street, the one holding the house written answers ("Avenida Olivenca"
+        // keeps house 153, "Avenida de Olivença" does not): a house, then an interpolation, then the first.
+        let rank = |precision: &str| match precision {
+            "house" => 0,
+            "interp" => 1,
+            "near" => 2,
+            _ => 3,
+        };
+        let made = ways
+            .iter()
+            .map(|&sid| {
+                self.make_hit(sid, features, number, 0, Some(code), &qwords)
+                    .0
+            })
+            .min_by_key(|hit| rank(hit.precision))?;
+        // The middle of a long street lies far from most of its houses: it replaces only silence, never an answer.
+        // Unless that answer holds a house the line never wrote: with no number but the code ("Rua S Pedro 3750-742
+        // Águeda"), the code read as houses 3750–742 gave "Rua S Pedro 1262" of another parish and another code.
+        let invented_house = !head
+            .iter()
+            .any(|t| t.starts_with(|c: char| c.is_ascii_digit()))
+            && hits
+                .first()
+                .is_some_and(|h| matches!(h.precision, "house" | "interp" | "near"));
+        if made.precision == "street" && !hits.is_empty() && !invented_house {
+            return None;
+        }
+        let mut out = Vec::with_capacity(k);
+        out.push(made);
+        out.extend(hits.iter().take(k.saturating_sub(1)).cloned());
+        Some(out)
     }
 
     /// Exact-postcode street bucket for the P3 uniqueness proof.  A malformed
@@ -10885,6 +11926,372 @@ impl Index {
         let raw = &self.communes_meta[o..o + 8];
         let end = raw.iter().position(|&c| c == 0).unwrap_or(8);
         std::str::from_utf8(&raw[..end]).unwrap_or("")
+    }
+
+    /// A silent line that writes a full code its streets keep close together answers the point of that code, as a
+    /// postal place, under the sheet's city_tail `silence_to_code` = 1. A Portuguese code of seven digits names a
+    /// stretch of a street or a block ("2780-053"), and a line whose street the sheet does not hold under that name was
+    /// left with nothing although the code puts it within a few hundred metres (Portugal, 10.12.2026). A code ending
+    /// in "000" names a whole town and answers nothing, and so does a code whose streets spread wider than
+    /// `CODE_POINT_SPREAD_KM` from their middle.
+    pub(crate) fn point_of_written_code(&self, q: &str) -> Option<Vec<Hit>> {
+        if self
+            .rules
+            .city_tail
+            .get("silence_to_code")
+            .map(String::as_str)
+            != Some("1")
+        {
+            return None;
+        }
+        self.code_point(q)
+    }
+
+    /// A house next door answered more than `NEAR_CODE_KM` from the houses of the full code the line writes is the
+    /// neighbour on a namesake street or another stretch: the code's point answers instead, under the sheet's
+    /// city_tail `near_to_code` = 1 ("R. Campos Verdes, 4, 2645-364 Cascais" took house 1 of the street in
+    /// Alcabideche). Portugal, 10.12.2026: by the saved answers clean +12 −2, distorted +6 −2, messy +7 −2, the
+    /// owner's points +3 −1. None otherwise, and for any other answer.
+    pub(crate) fn near_replaced_by_code(&self, q: &str, hits: &[Hit]) -> Option<Vec<Hit>> {
+        if self.rules.city_tail.get("near_to_code").map(String::as_str) != Some("1") {
+            return None;
+        }
+        let top = hits.first()?;
+        if top.precision != "near" || top.flags.contains(&"poi_layer") {
+            return None;
+        }
+        let point = self.code_point(q)?;
+        (Self::dist_km(top.lat, top.lon, point[0].lat, point[0].lon) > NEAR_CODE_KM)
+            .then_some(point)
+    }
+
+    /// A line that writes no house number, only a street and its full code, answers the street itself under that
+    /// code, under the sheet's city_tail `numberless_street` (the month words of street names that are dates, "25 de
+    /// Abril", "1º de Maio"). A neighbour house answered to such a line got its number from nowhere: the date in the
+    /// name or the code's first digits ("Rua 1 de Maio, 6260-101 Manteigas" took house 77). And a silent line whose
+    /// first segment is the name of one street under the code ("Avenida 25 de Abril, 2580-367") answers that street.
+    /// Portugal, 11.12.2026. None for any other answer, a line with a number of its own, or a code with no such street.
+    pub(crate) fn numberless_street(&self, q: &str, hits: &[Hit]) -> Option<Vec<Hit>> {
+        let months: Vec<String> = self
+            .rules
+            .city_tail
+            .get("numberless_street")?
+            .split_whitespace()
+            .map(normalize)
+            .collect();
+        if months.is_empty() || !line_writes_no_house_number(q, &months) {
+            return None;
+        }
+        let wanted = match hits.first() {
+            Some(top) if top.precision == "near" && !top.flags.contains(&"poi_layer") => {
+                normalize(&top.street)
+            }
+            Some(_) => return None,
+            None => {
+                let first = q.split(',').next()?;
+                let cut = written_postal_code_span(first).map_or(first.len(), |(start, ..)| {
+                    first
+                        .char_indices()
+                        .nth(start)
+                        .map_or(first.len(), |(b, _)| b)
+                });
+                normalize(&first[..cut])
+            }
+        };
+        if wanted.is_empty() {
+            return None;
+        }
+        let code = written_postal_code(q).or_else(|| {
+            q.split(|c: char| !c.is_ascii_digit())
+                .rev()
+                .find(|run| run.len() == 7)
+                .and_then(|run| run.parse().ok())
+        })?;
+        // the street under the code written, else the neighbour's own street under its own code: a line that writes
+        // the code of a large addressee ("Praça da República 6327-007 Sabugal") names a street the sheet keeps under
+        // the street's code
+        let own = hits.first().and_then(|top| {
+            top.postcode
+                .chars()
+                .filter(char::is_ascii_digit)
+                .collect::<String>()
+                .parse()
+                .ok()
+        });
+        let mut found = self.street_of_code(code, &wanted, hits.is_empty());
+        if found.is_none() {
+            if let Some(own) = own.filter(|&c| c != code) {
+                found = self.street_of_code(own, &wanted, false);
+            }
+        }
+        let (sid, code) = found?;
+        let f = Feats {
+            street_exact: true,
+            ..Default::default()
+        };
+        let (hit, ..) = self.make_hit(sid, f, None, 0, Some(code), &[]);
+        Some(vec![hit])
+    }
+
+    /// The one street named `wanted` under `code` (with `loose`, its type set aside too), the one with the most houses
+    /// of that name; two different names give nothing.
+    fn street_of_code(&self, code: u32, wanted: &str, loose: bool) -> Option<(u32, u32)> {
+        let mut best: Option<(u32, u32)> = None;
+        let mut named: Option<String> = None;
+        for &(_, sid) in self.postal_roster_streets(code) {
+            let meta = self.street_meta(sid);
+            let full = normalize(self.name(meta.name_off));
+            let same = if loose {
+                full == wanted || without_leading_type(&full) == without_leading_type(wanted)
+            } else {
+                full == wanted
+            };
+            if !same {
+                continue;
+            }
+            match &named {
+                Some(seen) if *seen != full => return None,
+                _ => named = Some(full),
+            }
+            if best.is_none_or(|(_, n)| meta.house_count > n) {
+                best = Some((sid, meta.house_count));
+            }
+        }
+        best.map(|(sid, _)| (sid, code))
+    }
+
+    /// "Rua do Ouro, Lisboa": the street is not in the town written (Lisbon keeps it as "Rua Áurea"), and dropping the
+    /// town found a namesake 270 km away. Under the sheet's city_tail `written_town_holds`, when the last comma segment
+    /// of the line is the name of a place of the sheet (digits nowhere in it) and the first answer, in another commune
+    /// and under another code than the line names, lies farther than `NAMED_LOCALITY_RADIUS_KM` from that place, the
+    /// place itself answers (Portugal, 11.12.2026; the live probe).
+    pub(crate) fn written_town_holds(&self, q: &str, hits: &[Hit]) -> Option<Vec<Hit>> {
+        if self
+            .rules
+            .city_tail
+            .get("written_town_holds")
+            .map(String::as_str)
+            != Some("1")
+        {
+            return None;
+        }
+        let top = hits.first()?;
+        if top.flags.contains(&"commune_exact")
+            || top.flags.contains(&"pc_exact")
+            || top.flags.contains(&"poi_layer")
+            || top.precision == "city"
+        {
+            return None;
+        }
+        let (_, last) = q.rsplit_once(',')?;
+        if last.chars().any(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let name = normalize(last);
+        if name.is_empty() {
+            return None;
+        }
+        let (lat, lon, commune, _, exact) = self.resolve_place(&name)?;
+        if !exact || Self::dist_km(lat, lon, top.lat, top.lon) <= NAMED_LOCALITY_RADIUS_KM {
+            return None;
+        }
+        Some(
+            Self::city_hit(lat, lon, commune, true)
+                .into_iter()
+                .map(|(hit, _)| hit)
+                .collect(),
+        )
+    }
+
+    /// "Ponte 25 de Abril": a line with no house number, no postal code and no exact street; the neighbour house of a
+    /// street merely like it ("Rua 25 de Abril", house 32, in the parish "Ponte") is a guess, and the line is left to the
+    /// place layer and to silence. Under the sheet's city_tail `numberless_street` (Portugal, 11.12.2026; the live probe).
+    pub(crate) fn numberless_guess(&self, q: &str, hits: &[Hit]) -> bool {
+        let Some(words) = self.rules.city_tail.get("numberless_street") else {
+            return false;
+        };
+        let months: Vec<String> = words.split_whitespace().map(normalize).collect();
+        hits.first().is_some_and(|top| {
+            top.precision == "near"
+                && !top.flags.contains(&"street_exact")
+                && !top.flags.contains(&"poi_layer")
+                && !months.is_empty()
+                && line_writes_no_house_number(q, &months)
+                && written_postal_code(q).is_none()
+                && !q
+                    .split(|c: char| !c.is_ascii_digit())
+                    .any(|run| run.len() == 7)
+        })
+    }
+
+    /// A line that is a full postal code and nothing else ("1100-148"), a code the sheet keeps no house under (a large
+    /// addressee's), answers the commune holding most streets of the code's zone (its first four digits), as a postal
+    /// place, under the sheet's city_tail `lone_code_zone` (Portugal, 11.12.2026; the live probe).
+    pub(crate) fn zone_of_lone_code(&self, q: &str) -> Option<Vec<Hit>> {
+        if self
+            .rules
+            .city_tail
+            .get("lone_code_zone")
+            .map(String::as_str)
+            != Some("1")
+        {
+            return None;
+        }
+        if q.chars().any(char::is_alphabetic) {
+            return None;
+        }
+        let code = written_postal_code(q).or_else(|| {
+            let only: String = q.chars().filter(char::is_ascii_digit).collect();
+            (only.len() == 7).then(|| only.parse().ok()).flatten()
+        })?;
+        let zone = code / 1000 * 1000;
+        let start = self.postal_roster.partition_point(|&(c, _)| c < zone);
+        let end = self
+            .postal_roster
+            .partition_point(|&(c, _)| c < zone + 1000);
+        let mut held: HashMap<u32, usize> = HashMap::new();
+        for &(_, sid) in &self.postal_roster[start..end] {
+            *held.entry(self.street_meta(sid).commune_id).or_default() += 1;
+        }
+        let (&commune, _) = held
+            .iter()
+            .max_by_key(|&(&id, &count)| (count, std::cmp::Reverse(id)))?;
+        let (lat, lon) = self.commune_coord(commune);
+        let mut answer = Self::city_hit(lat, lon, self.commune_name(commune).to_owned(), false);
+        answer[0].0.flags.push(POSTAL_PLACE);
+        Some(answer.into_iter().map(|(hit, _)| hit).collect())
+    }
+
+    /// The point of the houses that carry the full code the line writes (`point_of_written_code`).
+    fn code_point(&self, q: &str) -> Option<Vec<Hit>> {
+        // the cascade reads the line with its code glued ("4250272"), the line as written keeps the dash
+        let code = written_postal_code(q).or_else(|| {
+            q.split(|c: char| !c.is_ascii_digit())
+                .rev()
+                .find(|run| run.len() == 7)
+                .and_then(|run| run.parse().ok())
+        })?;
+        if code % 1000 == 0 {
+            return None;
+        }
+        let streets = self.postal_roster_streets(code);
+        // the houses that carry the code itself: a long street under several codes has its middle elsewhere
+        let mut places: Vec<(f64, f64, u32)> = Vec::new();
+        for &(_, sid) in streets {
+            let meta = self.street_meta(sid);
+            self.street_houses(sid, &meta, |house| {
+                let written: String = self
+                    .postcode_for_house(&meta, house.postcode_off)
+                    .chars()
+                    .filter(char::is_ascii_digit)
+                    .collect();
+                if written.parse::<u32>().ok() == Some(code) {
+                    places.push((house.lat, house.lon, meta.commune_id));
+                }
+            });
+        }
+        if places.is_empty() {
+            return None;
+        }
+        let n = places.len() as f64;
+        let la = places.iter().map(|p| p.0).sum::<f64>() / n;
+        let lo = places.iter().map(|p| p.1).sum::<f64>() / n;
+        if places
+            .iter()
+            .any(|p| Self::dist_km(la, lo, p.0, p.1) > CODE_POINT_SPREAD_KM)
+        {
+            return None;
+        }
+        // a town written after the code that lies far from the code's houses: the code is miswritten or another's
+        // ("Rua Vale de Santo Andrý, 4250-272 Santa Maria da Feira": 4250-272 is in Porto, 28 km away)
+        let after: String = q
+            .rsplit(|c: char| c.is_ascii_digit())
+            .next()
+            .unwrap_or_default()
+            .trim_matches(|c: char| !c.is_alphabetic())
+            .to_owned();
+        if let Some((tla, tlo, ..)) = self.resolve_place(&normalize(&after)) {
+            if Self::dist_km(la, lo, tla, tlo) > CODE_POINT_TOWN_KM {
+                return None;
+            }
+        }
+        let mut held: HashMap<u32, usize> = HashMap::new();
+        for p in &places {
+            *held.entry(p.2).or_default() += 1;
+        }
+        let (&commune, _) = held
+            .iter()
+            .max_by_key(|&(&id, &count)| (count, std::cmp::Reverse(id)))?;
+        let mut answer = Self::city_hit(la, lo, self.commune_name(commune).to_owned(), false);
+        answer[0].0.flags.push(POSTAL_PLACE);
+        answer[0].0.flags.push("pc_exact");
+        Some(answer.into_iter().map(|(hit, _)| hit).collect())
+    }
+
+    /// The sheet's city_tail `poi_named_place` (Portugal, §560): the place layer answers only a line that names the
+    /// place, and never in place of a street the address sheet found.
+    pub(crate) fn places_named_only(&self) -> bool {
+        self.rules
+            .city_tail
+            .get("poi_named_place")
+            .map(String::as_str)
+            == Some("1")
+    }
+
+    /// A place answers the line only when the line writes at least two thirds of the words of its name (street
+    /// types, particles and numbers aside): "Balcão Santander Rua Augusta" is not "Rua Augusta 98", "4740
+    /// Barbershop" is not "Praça do Município 4740-223". And when the line writes a postal code of
+    /// `postal_digits` digits, ("Palácio da Justiça, 3140-273"), the place lies within PLACE_CODE_RADIUS_KM of a street
+    /// the sheet keeps under that code, or under its zone (the first `postal_split` digits) when the code has none;
+    /// the namesake in Lisbon is not the court of Montemor-o-Velho. Portugal, 09.12.2026: by the saved answers with
+    /// the layer, clean +15 −0, distorted +15 −0, messy +9 −0, against +28/+31/+12 and 87/94/38 far answers unfiltered.
+    pub(crate) fn place_named_by_line(&self, q: &str, h: &Hit) -> bool {
+        const PLACE_CODE_RADIUS_KM: f64 = 5.0;
+        let cfg = &self.rules.city_tail;
+        let particles: Vec<String> = cfg
+            .get("particle_words")
+            .map(|w| w.split_whitespace().map(normalize).collect())
+            .unwrap_or_default();
+        let words = |text: &str| -> Vec<String> {
+            normalize(text)
+                .split(' ')
+                .filter(|w| {
+                    w.chars().count() > 2
+                        && !w.bytes().any(|b| b.is_ascii_digit())
+                        && !self.is_street_type(w)
+                        && !particles.iter().any(|p| p == w)
+                })
+                .map(str::to_owned)
+                .collect()
+        };
+        let own = words(&h.street);
+        let asked = words(q);
+        let shared = own.iter().filter(|w| asked.contains(w)).count();
+        if own.is_empty() || shared * 3 < own.len() * 2 {
+            return false;
+        }
+        let Some(code) = written_postal_code(q) else {
+            return true;
+        };
+        let Some(split) = cfg.get("postal_split").and_then(|v| v.parse::<u32>().ok()) else {
+            return true;
+        };
+        let mut under = self.postal_roster_streets(code);
+        if under.is_empty() {
+            let zone = 10u32.pow(7 - split.min(7));
+            let low = code / zone * zone;
+            let start = self.postal_roster.partition_point(|&(c, _)| c < low);
+            let end = self.postal_roster.partition_point(|&(c, _)| c < low + zone);
+            under = &self.postal_roster[start..end];
+        }
+        if under.is_empty() {
+            return true;
+        }
+        under.iter().any(|&(_, sid)| {
+            let m = self.street_meta(sid);
+            Self::dist_km(m.lat_c as f64 / 1e7, m.lon_c as f64 / 1e7, h.lat, h.lon)
+                <= PLACE_CODE_RADIUS_KM
+        })
     }
 
     fn commune_name(&self, id: u32) -> &str {
@@ -11264,15 +12671,31 @@ impl Index {
         // commune answers to "Bruxelles", and Schaerbeek alone outweighed each fragment, Belgium, 28.11.2026). Elsewhere
         // the most prominent fragment: Serbia splits a town into parts ("Novi Grad", "Donji Grad" of Subotica) and
         // the commune of the town's own name is another, small one (the rule on every sheet: clean −2, owner −5).
-        let own_name = self
+        let own_rule = self
             .rules
             .city_tail
             .get("place_own_name")
-            .map(String::as_str)
-            == Some("1");
+            .map(String::as_str);
+        let own_name = matches!(own_rule, Some("1" | "near"));
+        // "near" (Portugal, 11.12.2026): the own-name commune answers only when it lies within OWN_NAME_NEAR_KM of
+        // the largest commune that answers to the name. "Cascais" is the town, not São Domingos de Rana, the largest
+        // parish of its municipality, 7 km away; but "Madeira" is not the parish Madeirã 1 100 km from the island, nor
+        // "Creixomil" the namesake in Barcelos 33 km from the parish of Guimarães.
+        let largest = ids
+            .iter()
+            .copied()
+            .max_by_key(|&id| self.commune_prominence(id));
         let heaviest = if own_name {
             let own = ids
                 .iter()
+                .filter(|&&id| {
+                    own_rule != Some("near")
+                        || largest.is_none_or(|big| {
+                            let (bla, blo) = self.commune_coord(big);
+                            let (ola, olo) = self.commune_coord(id);
+                            Self::dist_km(bla, blo, ola, olo) <= OWN_NAME_NEAR_KM
+                        })
+                })
                 .map(|&id| self.commune_name(id))
                 .find(|display| normalize(display) == name);
             let mut by_name: HashMap<&str, u64> = HashMap::new();
@@ -16793,6 +18216,9 @@ impl Index {
         if let Some(cleaned) = strip_pattern_postals(raw) {
             return self.query_feats_city_tail(&cleaned, k, focus);
         }
+        if let Some(cleaned) = strip_repeated_city(raw) {
+            return self.query_feats_city_tail(&cleaned, k, focus);
+        }
         // The commaless form is read without its code and region; the answer stands only in an
         // exact commune — the region it no longer carries cannot hold a homonym elsewhere.
         if let Some(bare) = commaless_postal_tail(raw) {
@@ -16926,6 +18352,15 @@ impl Index {
                 &points,
             ));
             keep_acceptable(&mut wide);
+            // The umbrella is read for its real house; an answer of the umbrella read off range
+            // points itself settles nothing better than the named city's: when the named city holds
+            // the written street at the written number (an interpolation or a close neighbour), the
+            // same street of the next town, read off ranges too, is that town's street ("30 Back
+            // River Rd, Merrimack, NH" -> an interpolation in Bedford, 5 km; US cadastres, 11.12.2026).
+            if matches!((best.first(), wide.first()), (Some((b, _)), Some((w, _))) if same_street_elsewhere(b, w, raw))
+            {
+                return best;
+            }
             return if !wide.is_empty() && hits_quality(&wide) > hits_quality(&best) {
                 wide
             } else {
@@ -18436,7 +19871,10 @@ impl Index {
                 // French/Italian postcode: 5 digits
                 postcode = Some(t.parse().unwrap_or(0));
                 used[i] = true;
-            } else if closes_with_short_postcode(&toks, i) || short_postcode_after_house(&toks, i) {
+            } else if closes_with_short_postcode(&toks, i)
+                || short_postcode_after_house(&toks, i)
+                || is_glued_long_postcode(t)
+            {
                 postcode = Some(t.parse().unwrap_or(0));
                 used[i] = true;
             } else if all_digit && t.len() == 6 {
@@ -21747,6 +23185,1420 @@ mod tests {
             postal_place_first_recheck(&idx, "68604 Kunovice, Obchodní 1835", 1, &misread)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn the_live_probe_lines_keep_their_town_drop_a_numberless_guess_and_read_a_lone_code() {
+        // the live probe of Portugal, 11.12.2026: "Rua do Ouro, Lisboa", "Ponte 25 de Abril", "1100-148"
+        let rows = "\
+avenida liberdade,001,lisboa,1250096,1250-096,10,,-9.1460,38.7200,Avenida Liberdade,Lisboa
+rua augusta,001,lisboa,1100048,1100-048,100,,-9.1374,38.7102,Rua Augusta,Lisboa
+rua ouro,002,porto,4050252,4050-252,5,,-8.6396,41.1483,Rua do Ouro,Porto
+rua santa catarina,002,porto,4000447,4000-447,200,,-8.6064,41.1480,Rua Santa Catarina,Porto
+";
+        let mut addr = forward_postcode_index_for_country("pt-probe", rows, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            let mut entries: Vec<(u8, String, String)> =
+                vec![(17, "rua".to_owned(), String::new())];
+            entries.extend(
+                extra
+                    .iter()
+                    .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned())),
+            );
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("forms", "comma postal_city"),
+            ("postal_digits", "7"),
+            ("postal_glue", "1"),
+            ("postal_roster", "1"),
+            ("postal_split", "4"),
+        ];
+        addr.rules = tail(&base);
+        addr.postal_roster = addr.build_postal_roster();
+        let porto = {
+            let mut hit = query_cascade_unmarked(&addr, None, "Rua do Ouro 5, Porto", 1)
+                .into_iter()
+                .next()
+                .expect("the street in Porto");
+            hit.flags
+                .retain(|f| !matches!(*f, "commune_exact" | "pc_exact"));
+            hit
+        };
+        let near = {
+            let mut hit = porto.clone();
+            hit.precision = "near";
+            hit.flags.retain(|f| *f != "street_exact");
+            hit
+        };
+        // without the keys nothing changes
+        assert!(addr
+            .written_town_holds("Rua do Ouro, Lisboa", std::slice::from_ref(&porto))
+            .is_none());
+        assert!(!addr.numberless_guess("Ponte 25 de Abril", std::slice::from_ref(&near)));
+        assert!(addr.zone_of_lone_code("1100-148").is_none());
+        addr.rules = tail(
+            &[
+                base.as_slice(),
+                &[
+                    ("written_town_holds", "1"),
+                    ("lone_code_zone", "1"),
+                    ("numberless_street", "janeiro abril maio"),
+                ],
+            ]
+            .concat(),
+        );
+        addr.postal_roster = addr.build_postal_roster();
+        // the town written last holds the answer: a namesake 270 km away gives way to the town itself
+        let town = addr
+            .written_town_holds("Rua do Ouro, Lisboa", std::slice::from_ref(&porto))
+            .expect("the town written");
+        assert_eq!(
+            (town[0].precision, town[0].commune.as_str()),
+            ("city", "Lisboa")
+        );
+        assert!(
+            addr.written_town_holds("Rua do Ouro, Porto", std::slice::from_ref(&porto))
+                .is_none(),
+            "the answer lies in the town written"
+        );
+        assert!(
+            addr.written_town_holds("Rua do Ouro, 1100-048", std::slice::from_ref(&porto))
+                .is_none(),
+            "the last segment is a code"
+        );
+        assert!(
+            addr.written_town_holds("Rua do Ouro, Nenhures", std::slice::from_ref(&porto))
+                .is_none(),
+            "no place of that name"
+        );
+        let mut placed = porto.clone();
+        placed.flags.push("commune_exact");
+        assert!(addr
+            .written_town_holds("Rua do Ouro, Lisboa", std::slice::from_ref(&placed))
+            .is_none());
+        // a neighbour house of a street merely like the one written, on a line with no number and no code: a guess
+        assert!(addr.numberless_guess("Ponte 25 de Abril", std::slice::from_ref(&near)));
+        assert!(
+            !addr.numberless_guess("Ponte 25 de Abril 12", std::slice::from_ref(&near)),
+            "a number"
+        );
+        assert!(
+            !addr.numberless_guess("Ponte 25 de Abril, 1100-048", std::slice::from_ref(&near)),
+            "a code"
+        );
+        assert!(
+            !addr.numberless_guess("Ponte 25 de Abril, 1100048", std::slice::from_ref(&near)),
+            "a glued code"
+        );
+        let mut exact = near.clone();
+        exact.flags.push("street_exact");
+        assert!(!addr.numberless_guess("Ponte 25 de Abril", std::slice::from_ref(&exact)));
+        let mut house = near.clone();
+        house.precision = "house";
+        assert!(!addr.numberless_guess("Ponte 25 de Abril", std::slice::from_ref(&house)));
+        let mut layer = near.clone();
+        layer.flags.push("poi_layer");
+        assert!(!addr.numberless_guess("Ponte 25 de Abril", std::slice::from_ref(&layer)));
+        // a lone code the sheet keeps no house under answers the commune of its zone
+        let zone = addr.zone_of_lone_code("1100-148").expect("the zone's town");
+        assert_eq!(
+            (zone[0].precision, zone[0].commune.as_str()),
+            ("city", "Lisboa")
+        );
+        assert!(zone[0].flags.contains(&POSTAL_PLACE));
+        assert_eq!(
+            addr.zone_of_lone_code("1100148").expect("glued")[0].commune,
+            "Lisboa"
+        );
+        assert!(
+            addr.zone_of_lone_code("Rua Augusta, 1100-148").is_none(),
+            "not a lone code"
+        );
+        assert!(
+            addr.zone_of_lone_code("9999-148").is_none(),
+            "an empty zone"
+        );
+        // and the cascade asks them
+        let ask = |q: &str| {
+            query_cascade_unmarked(&addr, None, q, 1)
+                .first()
+                .map(|h| (h.precision, h.commune.clone()))
+        };
+        assert_eq!(ask("1100-148"), Some(("city", "Lisboa".to_owned())));
+        assert_eq!(
+            ask("Rua do Ouro, Lisboa").map(|(_, c)| c),
+            Some("Lisboa".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_line_without_a_house_number_answers_its_street_under_the_code_not_a_neighbour() {
+        // "Avenida 25 de Abril, 2580-367": the date in the name is no house number (Portugal, 11.12.2026)
+        let rows = "\
+avenida 25 de abril,001,alenquer,2580367,2580-367,2,,-9.0100,39.0500,Avenida 25 de Abril,Alenquer
+avenida 25 de abril,001,alenquer,2580367,2580-367,40,,-9.0120,39.0520,Avenida 25 de Abril,Alenquer
+avenida 25 de abril,002,nazare,2450065,2450-065,7,,-9.0700,39.6000,Avenida 25 de Abril,Nazaré
+rua republica,001,alenquer,2580300,2580-300,10,,-9.0000,39.0600,Rua República,Alenquer
+";
+        let mut addr = forward_postcode_index_for_country("pt-numberless", rows, "pt");
+        let months = "janeiro abril maio outubro dezembro";
+        let tail = |extra: &[(&str, &str)]| {
+            let mut entries: Vec<(u8, String, String)> = vec![
+                (17, "rua".to_owned(), String::new()),
+                (17, "avenida".to_owned(), String::new()),
+            ];
+            entries.extend(
+                extra
+                    .iter()
+                    .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned())),
+            );
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("forms", "comma postal_city"),
+            ("postal_digits", "7"),
+            ("postal_glue", "1"),
+            ("postal_roster", "1"),
+            ("postal_split", "4"),
+        ];
+        let month_words: Vec<String> = months.split_whitespace().map(normalize).collect();
+        assert!(line_writes_no_house_number(
+            "Avenida 25 de Abril, 2580-367",
+            &month_words
+        ));
+        assert!(line_writes_no_house_number(
+            "Rua 1º de Maio, 2580367 Alenquer",
+            &month_words
+        ));
+        assert!(!line_writes_no_house_number(
+            "Avenida 25 de Abril 40, 2580-367",
+            &month_words
+        ));
+        assert!(!line_writes_no_house_number(
+            "Rua da República 10, Alenquer",
+            &month_words
+        ));
+        assert!(
+            !line_writes_no_house_number("Rua Cardeal 25 de Sousa, 2580-367", &month_words),
+            "a number before a word that is no month"
+        );
+        assert!(!line_writes_no_house_number(
+            "Avenida 25 Abril, 2580-367",
+            &month_words
+        ));
+        addr.rules = tail(&base);
+        addr.postal_roster = addr.build_postal_roster();
+        assert!(
+            addr.numberless_street("Avenida 25 de Abril, 2580-367", &[])
+                .is_none(),
+            "no key"
+        );
+        addr.rules = tail(&[base.as_slice(), &[("numberless_street", months)]].concat());
+        addr.postal_roster = addr.build_postal_roster();
+        // a silent line: its first segment is the one street of that name under the code
+        let silent = addr
+            .numberless_street("Avenida 25 de Abril, 2580-367", &[])
+            .expect("the street of the code");
+        assert_eq!(silent[0].precision, "street");
+        assert_eq!(silent[0].commune, "Alenquer");
+        assert!(
+            addr.numberless_street("Avenida 25 de Abril, 2580-300", &[])
+                .is_none(),
+            "not under the code"
+        );
+        assert!(
+            addr.numberless_street("Avenida 25 de Abril 40, 2580-367", &[])
+                .is_none(),
+            "a number of its own"
+        );
+        // a neighbour house answered to a line with no number gives way to its street; any other answer stands
+        let mut near = silent[0].clone();
+        near.precision = "near";
+        near.housenumber = Some("2".to_owned());
+        near.street = "Avenida 25 de Abril".to_owned();
+        let street = addr
+            .numberless_street(
+                "Avenida 25 de Abril, 2580-367 Alenquer",
+                std::slice::from_ref(&near),
+            )
+            .expect("the street instead of the neighbour");
+        assert_eq!(street[0].precision, "street");
+        assert_eq!(street[0].housenumber, None);
+        // the code of a large addressee: the neighbour's street under its own code
+        let mut own = near.clone();
+        own.postcode = "2580367".to_owned();
+        assert!(addr
+            .numberless_street(
+                "Avenida 25 de Abril, 2580-999 Alenquer",
+                std::slice::from_ref(&own)
+            )
+            .is_some());
+        assert!(
+            addr.numberless_street(
+                "Avenida 25 de Abril 40, 2580-367 Alenquer",
+                std::slice::from_ref(&near)
+            )
+            .is_none(),
+            "the line writes its own number"
+        );
+        let mut house = near.clone();
+        house.precision = "house";
+        assert!(addr
+            .numberless_street(
+                "Avenida 25 de Abril, 2580-367",
+                std::slice::from_ref(&house)
+            )
+            .is_none());
+        let mut layer = near.clone();
+        layer.flags.push("poi_layer");
+        assert!(addr
+            .numberless_street(
+                "Avenida 25 de Abril, 2580-367",
+                std::slice::from_ref(&layer)
+            )
+            .is_none());
+        // the cascade asks it
+        let ask = |q: &str| {
+            query_cascade_unmarked(&addr, None, q, 1)
+                .first()
+                .map(|h| (h.precision, h.street.clone()))
+        };
+        assert_eq!(
+            ask("Avenida 25 de Abril, 2580-367"),
+            Some(("street", "Avenida 25 de Abril".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_silent_line_answers_the_point_of_its_full_code_when_the_code_keeps_its_houses_close() {
+        // "Rua Vale de Santo André, 4250-272 Porto": the sheet holds no such street, the code names a stretch of the
+        // Rua das Magnólias (Portugal, 10.12.2026)
+        let rows = "\
+rua campos verdes,003,porto,4250999,4250-999,1,,-8.6200,41.2000,Rua Campos Verdes,Porto
+rua direita,002,viseu,3500061,3500-061,1,,-7.9100,40.6570,Rua Direita,Viseu
+rua magnolias,001,porto,4250272,4250-272,124,,-8.6211,41.1752,Rua Magnólias,Porto
+rua magnolias,001,porto,4250272,4250-272,150,,-8.6213,41.1754,Rua Magnólias,Porto
+rua magnolias,001,porto,4250273,4250-273,400,,-8.6300,41.1900,Rua Magnólias,Porto
+rua nova,002,viseu,3500061,3500-061,1,,-7.9300,40.6700,Rua Nova,Viseu
+rua velha,002,viseu,3500000,3500-000,1,,-7.9100,40.6570,Rua Velha,Viseu
+";
+        let mut addr = forward_postcode_index_for_country("pt-code-point", rows, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            let mut entries: Vec<(u8, String, String)> =
+                vec![(17, "rua".to_owned(), String::new())];
+            entries.extend(
+                extra
+                    .iter()
+                    .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned())),
+            );
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("forms", "comma postal_city"),
+            ("postal_digits", "7"),
+            ("postal_glue", "1"),
+            ("postal_roster", "1"),
+            ("postal_split", "4"),
+        ];
+        addr.rules = tail(&base);
+        addr.postal_roster = addr.build_postal_roster();
+        assert!(addr
+            .point_of_written_code("Rua Inexistente, 4250-272 Porto")
+            .is_none());
+        addr.rules = tail(&[base.as_slice(), &[("silence_to_code", "1")]].concat());
+        addr.postal_roster = addr.build_postal_roster();
+        let point = |q: &str| {
+            addr.point_of_written_code(q)
+                .map(|h| (h[0].lat, h[0].lon, h[0].commune.clone()))
+        };
+        // the middle of the two houses that carry 4250-272, not of the whole street
+        let (la, lo, commune) = point("Rua Inexistente, 4250-272 Porto").expect("the code's point");
+        assert!(
+            (la - 41.1753).abs() < 1e-6 && (lo + 8.6212).abs() < 1e-6,
+            "{la} {lo}"
+        );
+        assert_eq!(commune, "Porto");
+        assert!(
+            point("Rua Inexistente, 4250272 Porto").is_some(),
+            "the glued form the cascade reads"
+        );
+        let hit = &addr
+            .point_of_written_code("Rua Inexistente, 4250-272")
+            .unwrap()[0];
+        assert_eq!(hit.precision, "city");
+        assert!(hit.flags.contains(&POSTAL_PLACE));
+        assert_eq!(match_level(hit).0, "Postal");
+        // a code whose streets lie apart, a code of a whole town, a town written far from the code: nothing
+        assert!(point("Rua Inexistente, 3500-061 Viseu").is_none());
+        assert!(point("Rua Inexistente, 3500-000 Viseu").is_none());
+        assert!(point("Rua Inexistente, 4250-272 Viseu").is_none());
+        // and the cascade answers it after silence, not in place of a street it found
+        let ask = |q: &str| {
+            query_cascade_unmarked(&addr, None, q, 1)
+                .first()
+                .map(|h| (h.precision, h.street.clone()))
+        };
+        assert_eq!(
+            ask("Rua Inexistente, 4250-272 Porto"),
+            Some(("city", String::new()))
+        );
+        assert_eq!(
+            ask("Rua Magnólias 124, 4250-272 Porto").map(|(p, _)| p),
+            Some("house")
+        );
+        // a house next door far from the code's houses gives way to the code's point, under its own key
+        let near_at = |lat: f64, lon: f64, flags: Vec<&'static str>| Hit {
+            lat,
+            lon,
+            precision: "near",
+            score: 0.0,
+            confidence: 0.3,
+            street: "Rua Campos Verdes".into(),
+            housenumber: Some("1".into()),
+            commune: "Alcabideche".into(),
+            postcode: String::new(),
+            flags,
+            region: None,
+            distance_m: None,
+        };
+        let far = [near_at(41.20, -8.62, vec!["street_exact"])];
+        let close = [near_at(41.1760, -8.6212, vec!["street_exact"])];
+        let line = "Rua Campos Verdes, 4, 4250-272 Porto";
+        assert!(
+            addr.near_replaced_by_code(line, &far).is_none(),
+            "the key is off"
+        );
+        addr.rules = tail(
+            &[
+                base.as_slice(),
+                &[("silence_to_code", "1"), ("near_to_code", "1")],
+            ]
+            .concat(),
+        );
+        addr.postal_roster = addr.build_postal_roster();
+        let replaced = addr
+            .near_replaced_by_code(line, &far)
+            .expect("the code's point");
+        assert!(replaced[0].flags.contains(&POSTAL_PLACE));
+        assert!((replaced[0].lat - 41.1753).abs() < 1e-6);
+        assert!(
+            addr.near_replaced_by_code(line, &close).is_none(),
+            "within a kilometre it stays"
+        );
+        let mut house = far.clone();
+        house[0].precision = "house";
+        assert!(
+            addr.near_replaced_by_code(line, &house).is_none(),
+            "only a house next door"
+        );
+        let layer = [near_at(41.20, -8.62, vec!["poi_layer"])];
+        assert!(
+            addr.near_replaced_by_code(line, &layer).is_none(),
+            "not a place of the layer"
+        );
+        assert!(addr
+            .near_replaced_by_code("Rua Campos Verdes, 4, 3500-061 Viseu", &far)
+            .is_none());
+        let cascade = query_cascade_unmarked(&addr, None, line, 1);
+        assert!(
+            cascade[0].flags.contains(&POSTAL_PLACE),
+            "{:?}",
+            cascade[0].flags
+        );
+    }
+
+    #[test]
+    fn the_place_layer_answers_only_a_line_that_names_the_place_on_a_sheet_that_asks_it() {
+        // "Rua Augusta 98, 1100-051 Lisboa" lost its house to "Balcão Santander Rua Augusta"; "Palácio da Justiça,
+        // 3140-273" was answered by the court of Lisbon; "Praça do Município 4740-223" by "4740 Barbershop" (§560)
+        let rows = "praca do municipio,003,esposende,4740223,4740-223,1,,-8.780,41.530,Praça do Município,Esposende\n\
+                    rua direita,002,viseu,3500061,3500-061,1,,-7.910,40.657,Rua Direita,Viseu\n"
+            .to_string();
+        let places = "4740 barbershop,005,braga,4700001,4700-001,,,-8.420,41.550,4740 Barbershop,Braga\n\
+                      balcao santander rua direita,004,viseu,3500061,3500-061,,,-7.9101,40.6571,Balcão Santander Rua Direita,Viseu\n\
+                      mercado rua direita,008,viseu,3500061,3500-061,,,-7.920,40.665,Mercado Rua Direita,Viseu\n\
+                      palacio da justica,006,lisboa,1100001,1100-001,,,-9.140,38.710,Palácio da Justiça,Lisboa\n\
+                      palacio da justica,007,viseu,3500061,3500-061,,,-7.911,40.658,Palácio da Justiça,Viseu\n\
+                      rua direita,009,viseu,3500061,3500-061,,,-7.915,40.662,Rua Direita,Viseu\n"
+            .to_string();
+        let mut addr = forward_postcode_index_for_country("pt-places-addr", &rows, "pt");
+        let poi = forward_postcode_index_for_country("pt-places-poi", &places, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            let mut entries: Vec<(u8, String, String)> = vec![
+                (17, "praca".to_owned(), String::new()),
+                (17, "rua".to_owned(), String::new()),
+            ];
+            entries.extend(
+                extra
+                    .iter()
+                    .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned())),
+            );
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("particle_words", "do da de dos das"),
+            ("postal_digits", "7"),
+            ("postal_glue", "1"),
+            ("postal_roster", "1"),
+            ("postal_split", "4"),
+        ];
+        // the real sheet answers the neighbour's number at 0.06 ("Rua Augusta 100" for 98), the place at 0.23
+        let ask = |addr: &Index, q: &str| {
+            let mut hits = query_cascade(addr, None, q, 5);
+            for h in hits.iter_mut().filter(|h| h.precision == "near") {
+                h.confidence = 0.06;
+            }
+            escalate_to_poi(addr, Some(&poi), hits, q, 5)
+                .first()
+                .map(|h| (h.street.clone(), h.flags.contains(&"poi_layer")))
+        };
+        addr.rules = tail(&base);
+        addr.postal_roster = addr.build_postal_roster();
+        assert!(!addr.places_named_only());
+        let open = ask(&addr, "R Direita 99 Viseu");
+        let open_court = ask(&addr, "Palácio da Justiça, 3500-061");
+        let open_far_court = ask(&addr, "Palácio da Justiça, 4740-223");
+        addr.rules = tail(&[base.as_slice(), &[("poi_named_place", "1")]].concat());
+        addr.postal_roster = addr.build_postal_roster();
+        assert!(addr.places_named_only());
+        // the street the line writes was found: the bank that bears its name does not take the answer
+        assert_eq!(open.map(|(_, layer)| layer), Some(true));
+        assert_eq!(
+            ask(&addr, "R Direita 99 Viseu"),
+            Some(("Rua Direita".to_owned(), false))
+        );
+        // the court of the line's own code, not its namesake in Lisbon
+        assert_eq!(open_court.as_ref().map(|(_, layer)| *layer), Some(true));
+        let court = |q: &str| {
+            let hits = query_cascade(&addr, None, q, 5);
+            escalate_to_poi(&addr, Some(&poi), hits, q, 5)
+                .first()
+                .map(|h| (h.commune.clone(), h.flags.contains(&"poi_layer")))
+        };
+        assert_eq!(
+            court("Palácio da Justiça, 3500-061"),
+            Some(("Viseu".to_owned(), true))
+        );
+        // a place whose name the line does not write is not taken, whatever digits it shares
+        let at = |name: &str, lat: f64, lon: f64| {
+            let mut h = query_cascade(&addr, None, "Rua Direita 1, 3500-061 Viseu", 1).remove(0);
+            h.street = name.to_owned();
+            (h.lat, h.lon) = (lat, lon);
+            h
+        };
+        assert!(!addr.place_named_by_line(
+            "Praça do Município 4740-223",
+            &at("4740 Barbershop", 41.53, -8.78)
+        ));
+        assert!(!addr.place_named_by_line(
+            "Rua Direita 7, 3500-061 Viseu",
+            &at("Balcão Santander Rua Direita", 40.657, -7.91)
+        ));
+        assert!(addr.place_named_by_line(
+            "Palácio da Justiça, 3500-061",
+            &at("Palácio da Justiça", 40.658, -7.911)
+        ));
+        assert!(!addr.place_named_by_line(
+            "Palácio da Justiça, 3500-061",
+            &at("Palácio da Justiça", 38.71, -9.14)
+        ));
+        // the street type of the place's name is not a word to find: "R Direita" names the place "Rua Direita"
+        assert!(addr.place_named_by_line("R Direita 99 Viseu", &at("Rua Direita", 40.662, -7.915)));
+        // no court near the streets of Esposende's code: the line stays silent rather than take one of Viseu or Lisbon
+        assert_eq!(open_far_court.map(|(_, layer)| layer), Some(true));
+        assert_eq!(ask(&addr, "Palácio da Justiça, 4740-223"), None);
+        // no code written: the name alone decides
+        assert!(addr.place_named_by_line(
+            "Palácio da Justiça",
+            &at("Palácio da Justiça", 38.71, -9.14)
+        ));
+        // a code the sheet does not keep, but its zone: the zone's streets decide
+        assert!(addr.place_named_by_line(
+            "Palácio da Justiça, 3500-999",
+            &at("Palácio da Justiça", 40.658, -7.911)
+        ));
+        assert!(!addr.place_named_by_line(
+            "Palácio da Justiça, 3500-999",
+            &at("Palácio da Justiça", 38.71, -9.14)
+        ));
+        assert_eq!(
+            written_postal_code("Largo X, 3140-273 Montemor"),
+            Some(3_140_273)
+        );
+        assert_eq!(written_postal_code("Largo X, 3140 – 273"), Some(3_140_273));
+        assert_eq!(written_postal_code("Rua 5 de Outubro 1234-56"), None);
+        assert_eq!(written_postal_code("Lote 12345-678"), None);
+        assert_eq!(written_postal_code("Lote 1234-5678"), None);
+        assert_eq!(written_postal_code("Rua 31 de Janeiro 15-17"), None);
+    }
+
+    #[test]
+    fn a_line_is_answered_from_the_streets_kept_under_its_written_code_on_a_sheet_that_asks_it() {
+        // "Rua Direita 1, 3500-061 Viseu" answered the Rua Direita of Silgueiros, 14 km away, though the code names
+        // the stretch of Viseu (Portugal, 09.12.2026, the owner's points)
+        let rows = "avenida de olivenca,018,torres novas,2450109,2450-109,4,,-9.050,39.600,Avenida de Olivença,Torres Novas\n\
+                    avenida marq pombal,013,leiria,2410152,2410-152,15,,-8.800,39.740,Avenida Marq Pombal,Leiria\n\
+                    avenida marques de pombal,014,leiria,2410152,2410-152,15,,-8.810,39.750,Avenida Marques de Pombal,Leiria\n\
+                    avenida olivenca,019,torres novas,2450109,2450-109,153,,-9.055,39.605,Avenida Olivenca,Torres Novas\n\
+                    rua 1 de maio,010,viseu,3500061,3500-061,1,,-7.910,40.660,Rua 1 de Maio,Viseu\n\
+                    rua 1 de maio,010,viseu,3500061,3500-061,6,,-7.912,40.661,Rua 1 de Maio,Viseu\n\
+                    rua 15,022,espinho,4500266,4500-266,270,,-8.641,41.001,Rua 15,Espinho\n\
+                    rua 20,021,espinho,4500266,4500-266,753,,-8.640,41.000,Rua 20,Espinho\n\
+                    rua alm reis,011,olhao,8700363,8700-363,63,,-7.840,37.030,Rua Alm Reis,Olhão\n\
+                    rua direita,001,silgueiros,3500533,3500-533,1,,-7.950,40.600,Rua Direita,Silgueiros\n\
+                    rua direita,002,viseu,3500061,3500-061,1,,-7.910,40.657,Rua Direita,Viseu\n\
+                    rua en 101,012,braga,4715213,4715-213,11,,-8.420,41.550,Rua En 101,Braga\n\
+                    rua marina,015,faro,8000100,8000-100,5,,-7.930,37.020,Rua Marina,Faro\n\
+                    rua marques do funchal,016,funchal,9004100,9004-100,5,,-16.910,32.650,Rua Marques do Funchal,Funchal\n\
+                    rua martinhos,020,faro,8000100,8000-100,5,,-7.931,37.021,Rua Martinhos,Faro\n\
+                    rua nova,003,evora,7000100,7000-100,4,,-7.910,38.570,Rua Nova,Évora\n\
+                    rua pena,017,raiva,4550194,4550-194,96,,-8.200,41.050,Rua Pena,Raiva\n\
+                    rua s pedro,023,segadaes,3750742,3750-742,4,,-8.440,40.570,Rua S Pedro,Segadães\n\
+                    rua sem casas,024,viseu,3500061,3500-061,,,-7.909,40.656,Rua Sem Casas,Viseu\n\
+                    travessa nova,004,evora,7000100,7000-100,4,,-7.911,38.571,Travessa Nova,Évora\n"
+            .to_string();
+        let mut idx = forward_postcode_index_for_country("pt-roster", &rows, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            let mut entries: Vec<(u8, String, String)> = vec![
+                (17, "av".to_owned(), String::new()),
+                (17, "avenida".to_owned(), String::new()),
+                (17, "rua".to_owned(), String::new()),
+                (17, "travessa".to_owned(), String::new()),
+                (17, "tv".to_owned(), String::new()),
+            ];
+            entries.extend(
+                extra
+                    .iter()
+                    .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned())),
+            );
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("floor_words", "esq"),
+            ("forms", "comma postal_city"),
+            ("junk_tail", "loja"),
+            ("particle_words", "do da de dos das"),
+            ("postal_digits", "7"),
+            ("postal_glue", "1"),
+            ("postal_split", "4"),
+        ];
+        let q = "Rua Direita 1, 3500061";
+        idx.rules = tail(&base);
+        idx.postal_roster = idx.build_postal_roster();
+        assert!(idx.written_code_street(q, 1, &[]).is_none());
+        idx.rules = tail(&[base.as_slice(), &[("postal_roster", "1")]].concat());
+        idx.postal_roster = idx.build_postal_roster();
+        assert_eq!(idx.postal_roster_streets(3_500_061).len(), 3);
+        let hits = idx
+            .written_code_street(q, 1, &[])
+            .expect("answered under the code");
+        assert_eq!(
+            (
+                hits[0].street.as_str(),
+                hits[0].commune.as_str(),
+                hits[0].housenumber.as_deref()
+            ),
+            ("Rua Direita", "Viseu", Some("1"))
+        );
+        // a first answer under the written code is kept as it is
+        assert!(idx.written_code_street(q, 1, &hits).is_none());
+        // and one under another code is replaced: the Rua Direita of Silgueiros gives way
+        let silgueiros = idx
+            .written_code_street("Rua Direita 1, 3500533", 1, &[])
+            .expect("Silgueiros under its own code");
+        assert_eq!(silgueiros[0].commune, "Silgueiros");
+        let replaced = idx
+            .written_code_street(q, 1, &silgueiros)
+            .expect("replaced");
+        assert_eq!(replaced[0].commune, "Viseu");
+        // a name sharing less than half of its words with the line, or two names tying, answers nothing
+        assert!(idx
+            .written_code_street("Rua Direita Velha Grande 1, 3500061", 1, &[])
+            .is_none());
+        assert!(idx.written_code_street("Nova 4, 7000100", 1, &[]).is_none());
+        assert!(idx
+            .written_code_street("Rua Nova 4, 7000100", 1, &[])
+            .is_some());
+        // a street type written that does not fit the street's own is another street; an abbreviation fits
+        assert!(idx
+            .written_code_street("Travessa Direita 1, 3500061", 1, &[])
+            .is_none());
+        assert!(idx
+            .written_code_street("Tv Nova 4, 7000100", 1, &[])
+            .is_some_and(|h| h[0].street == "Travessa Nova"));
+        // a title the sheet keeps abbreviated shares its word with the full one written ("Rua Alm Reis");
+        // a two-letter word fits only with the same last letter too ("dr" is "doutor", "en" is not "eanes")
+        assert_eq!(
+            idx.written_code_street("Rua Almirante Reis 59, 8700363", 1, &[])
+                .map(|h| h[0].street.clone())
+                .as_deref(),
+            Some("Rua Alm Reis")
+        );
+        assert!(idx
+            .written_code_street("Rua Gil Eanes 39, 4715213", 1, &[])
+            .is_none());
+        // an abbreviation of the sheet ends in a consonant ("alm", "cmdt"): "Pena" is a word, not "Penelas"
+        assert!(idx
+            .written_code_street("Rua das Penelas 96, 4550194", 1, &[])
+            .is_none());
+        // a code of its own keeps no street: on silence the street is looked for in the code's zone, with two
+        // thirds of the words shared; an answer stays, and half the words is not enough there
+        let zone = idx
+            .written_code_street("Rua Marquês do Funchal 5, 9004548", 1, &[])
+            .expect("found in the zone 9004");
+        assert_eq!(zone[0].street, "Rua Marques do Funchal");
+        assert!(idx
+            .written_code_street("Rua Marquês do Funchal 5, 9004548", 1, &silgueiros)
+            .is_none());
+        assert!(idx
+            .written_code_street("Rua Marquês Grande do Funchal Velho 5, 9004548", 1, &[])
+            .is_none());
+        assert!(idx
+            .written_code_street("Rua Marquês Grande do Funchal Velho 5, 9004100", 1, &[])
+            .is_some());
+        // one street written two ways is one street, and the way holding the house written answers
+        let olivenca = idx
+            .written_code_street("Av. de Olivença, 153, 2450109", 1, &[])
+            .expect("not a tie");
+        assert_eq!(
+            (olivenca[0].street.as_str(), olivenca[0].precision),
+            ("Avenida Olivenca", "house")
+        );
+        // floors and shops of the sheet's own lists are not words of the name
+        assert_eq!(
+            idx.written_code_street("Rua Direita 1 Loja Esq, 3500061", 1, &[])
+                .map(|h| h[0].commune.clone())
+                .as_deref(),
+            Some("Viseu")
+        );
+        // nor is a word of five letters or more, even ending in a consonant: "Martins" is not "Martinhos"
+        assert!(idx
+            .written_code_street("Rua Martins 5, 8000100", 1, &[])
+            .is_none());
+        // a street named by a number alone: the number after the type is its name, with or without the type
+        let espinho = |q: &str| {
+            idx.written_code_street(q, 1, &[])
+                .map(|h| (h[0].street.clone(), h[0].housenumber.clone()))
+        };
+        assert_eq!(
+            espinho("Rua 20 n.º 753, 4500266"),
+            Some(("Rua 20".to_owned(), Some("753".to_owned())))
+        );
+        assert_eq!(
+            espinho("20 753, 4500266"),
+            Some(("Rua 20".to_owned(), Some("753".to_owned())))
+        );
+        assert_eq!(espinho("Rua 30 n.º 753, 4500266"), None);
+        assert_eq!(espinho("753, 4500266"), None);
+        assert_eq!(espinho("20 753 5, 4500266"), None);
+        // the code written with no comma before it is still the code, not houses 3500–061
+        assert_eq!(
+            idx.written_code_street("Rua Direita 3500-061 Viseu", 1, &[])
+                .map(|h| h[0].commune.clone()),
+            Some("Viseu".to_owned())
+        );
+        // "São" is the sheet's "S", in the zone of a code too ("Estrada de São Romão, 2710-357")
+        assert_eq!(
+            idx.written_code_street("Rua de São Pedro, 3750999", 1, &[])
+                .map(|h| h[0].street.clone()),
+            Some("Rua S Pedro".to_owned())
+        );
+        // a house the line never wrote (the code read as one) gives way to the street under the code
+        let invented = query_cascade(&idx, None, "Rua Direita 3, Silgueiros", 1);
+        assert_eq!(
+            (invented[0].commune.as_str(), invented[0].precision),
+            ("Silgueiros", "near")
+        );
+        assert_eq!(
+            idx.written_code_street("Rua Direita, 3500061", 1, &invented)
+                .map(|h| (h[0].commune.clone(), h[0].precision)),
+            Some(("Viseu".to_owned(), "street"))
+        );
+        // a street without houses replaces an invented house too
+        assert_eq!(
+            idx.written_code_street("Rua Sem Casas, 3500061", 1, &invented)
+                .map(|h| (h[0].street.clone(), h[0].precision)),
+            Some(("Rua Sem Casas".to_owned(), "street"))
+        );
+        // an answer that holds no house is not invented: the middle of one street does not replace another's
+        let other_middle = idx
+            .written_code_street("Rua Direita, 3500533", 1, &[])
+            .expect("Silgueiros middle");
+        assert_eq!(other_middle[0].precision, "street");
+        assert!(idx
+            .written_code_street("Rua Direita, 3500061", 1, &other_middle)
+            .is_none());
+        // a line that writes a number keeps its answer: "1" names "Rua 1 de Maio", and its middle replaces nothing
+        assert!(idx
+            .written_code_street("Rua 1 de Maio, 3500061", 1, &invented)
+            .is_none());
+        // an ordinal written out is the sheet's number, and a place written beside the street is no word of its name:
+        // both read in the zone of a code the sheet does not keep (two thirds of the words)
+        assert_eq!(
+            idx.written_code_street("Rua Primeiro de Maio, 3500999", 1, &[])
+                .map(|h| h[0].street.clone()),
+            Some("Rua 1 de Maio".to_owned())
+        );
+        assert_eq!(
+            idx.written_code_street("Rua 1 de Maio, Viseu, 3500999", 1, &[])
+                .map(|h| h[0].street.clone()),
+            Some("Rua 1 de Maio".to_owned())
+        );
+        // but a word of the place that the street's own name holds still counts ("Rua Marques do Funchal")
+        assert_eq!(
+            idx.written_code_street("Rua Marques do Funchal, Funchal, 9004999", 1, &[])
+                .map(|h| h[0].street.clone()),
+            Some("Rua Marques do Funchal".to_owned())
+        );
+        // a longer word is a name, not an abbreviation: "Maria" is not "Marina"
+        assert!(idx
+            .written_code_street("Rua Maria 5, 8000100", 1, &[])
+            .is_none());
+        // two spellings of one street under one code: more words letter for letter goes first, either way
+        let spelled = |q: &str| {
+            idx.written_code_street(q, 1, &[])
+                .map(|h| h[0].street.clone())
+        };
+        assert_eq!(
+            spelled("Avenida Marquês de Pombal 15, 2410152").as_deref(),
+            Some("Avenida Marques de Pombal")
+        );
+        assert_eq!(
+            spelled("Avenida Marq Pombal 15, 2410152").as_deref(),
+            Some("Avenida Marq Pombal")
+        );
+        // the number is the first one written that is not in the street's own name: floors come after it
+        let number = |q: &str| {
+            idx.written_code_street(q, 1, &[])
+                .and_then(|h| h[0].housenumber.clone())
+        };
+        assert_eq!(number("Rua 1 de Maio 6, 3500061").as_deref(), Some("6"));
+        assert_eq!(
+            number("Rua 1 de Maio, nº 6 - 1º, 3500061").as_deref(),
+            Some("6")
+        );
+        let first = idx
+            .written_code_street("Rua Direita 1 / 74, 3500061", 1, &[])
+            .expect("first number");
+        assert_eq!(
+            (first[0].housenumber.as_deref(), first[0].precision),
+            (Some("1"), "house")
+        );
+        // the middle of the street (no number) answers silence; it replaces an answer only when that answer holds a
+        // house the line never wrote (a line with any number keeps its answer: "Rua 1 de Maio, 3500061" below)
+        let middle = idx
+            .written_code_street("Rua Direita, 3500061", 1, &[])
+            .expect("middle on silence");
+        assert_eq!(middle[0].precision, "street");
+        assert_eq!(
+            idx.written_code_street("Rua Direita, 3500061", 1, &silgueiros)
+                .map(|h| h[0].commune.clone()),
+            Some("Viseu".to_owned())
+        );
+        // and the cascade asks it after the main path's silence ("Direita Nova" is not a street of the sheet)
+        assert_eq!(
+            query_cascade_unmarked(&idx, None, "Rua Direita Nova 1, 3500-061", 1)
+                .first()
+                .map(|h| h.commune.as_str()),
+            Some("Viseu")
+        );
+    }
+
+    #[test]
+    fn a_silent_line_is_asked_again_without_the_particle_after_the_street_type() {
+        // "Praça do Ultramar, 2, 7800-429": the sheet keeps "Praça Ultramar" (Portugal, 09.12.2026)
+        let rows =
+            "praca do ultramar,003,evora,7000100,7000-100,5,,-7.91,38.57,Praça do Ultramar,Évora\n\
+                    praca ultramar,001,beja,7800429,7800-429,2,,-7.86,38.01,Praça Ultramar,Beja\n\
+                    rua marques,002,pombal,3100343,3100-343,13,,-8.63,39.92,Rua Marques,Pombal\n"
+                .to_string();
+        let mut idx = forward_postcode_index_for_country("pt-particle", &rows, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            let mut entries: Vec<(u8, String, String)> =
+                vec![(17, "praca".to_owned(), String::new())];
+            entries.extend(
+                extra
+                    .iter()
+                    .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned())),
+            );
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("forms", "comma postal_city"),
+            ("postal_digits", "7"),
+            ("postal_glue", "1"),
+            ("postal_split", "4"),
+        ];
+        let q = "Praça do Ultramar, 2, 7800-429";
+        idx.rules = tail(&base);
+        assert!(particle_retry(&idx, q, 1, false).is_none());
+        idx.rules = tail(&[base.as_slice(), &[("particle_words", "do da de dos das")]].concat());
+        let hits = particle_retry(&idx, q, 1, false).expect("asked again without the particle");
+        assert_eq!(hits[0].street, "Praça Ultramar");
+        assert!(hits[0].flags.contains(&"street_exact"));
+        // no particle, or a particle not after a street type: nothing to ask
+        assert!(particle_retry(&idx, "Praça Ultramar, 2, 7800-429", 1, false).is_none());
+        assert!(particle_retry(&idx, "Ultramar do Sul, 2, 7800-429", 1, false).is_none());
+        // the particle goes only right after a street type: inside a name or a town it stays
+        assert_eq!(
+            particle_dropped(&idx, q).as_deref(),
+            Some("Praça Ultramar, 2, 7800-429")
+        );
+        assert_eq!(particle_dropped(&idx, "Praça Marquês de Pombal, 13"), None);
+        assert_eq!(
+            particle_dropped(&idx, "Praça da Sé, 3, Vila Nova de Gaia").as_deref(),
+            Some("Praça Sé, 3, Vila Nova de Gaia")
+        );
+        // and the cascade asks it after silence
+        assert_eq!(
+            query_cascade_unmarked(&idx, None, q, 1)
+                .first()
+                .map(|h| h.street.as_str()),
+            Some("Praça Ultramar")
+        );
+        // and after an answer outside the town named: "Avenida da Liberdade, Lisboa" answered the avenue of Évora,
+        // 130 km away, by its exact name (Portugal, 09.12.2026, live probe)
+        let named = |q: &str| {
+            query_cascade_unmarked(&idx, None, q, 1)
+                .first()
+                .map(|h| h.commune.clone())
+        };
+        assert_eq!(named("Praça do Ultramar, Beja").as_deref(), Some("Beja"));
+        assert_eq!(named("Praça do Ultramar, Évora").as_deref(), Some("Évora"));
+        // asked after silence and after an answer placed by neither the town nor the code; not after a placed one
+        let mut first = query_cascade_unmarked(&idx, None, "Praça do Ultramar, Évora", 1);
+        assert!(particle_retry_asked(&[]));
+        first[0].flags = vec!["street_exact"];
+        assert!(particle_retry_asked(&first));
+        first[0].flags = vec!["street_exact", "commune_exact"];
+        assert!(!particle_retry_asked(&first));
+        first[0].flags = vec!["street_exact", "pc_exact"];
+        assert!(!particle_retry_asked(&first));
+        // the exact street without the code or the town written is not taken
+        assert!(particle_retry(&idx, "Praça do Ultramar, 2", 1, false).is_none());
+    }
+
+    #[test]
+    fn a_silent_line_with_no_place_takes_the_particle_free_street_only_when_the_country_holds_it_once(
+    ) {
+        // "Avenida de Berna, 45A" was silent while "Avenida Berna 45" answered Lisbon's (Portugal, 10.12.2026)
+        let rows = "\
+avenida berna,001,lisboa,1050036,1050-036,45,,-9.149,38.738,Avenida Berna,Lisboa
+praca espanha,002,caminha,4910100,4910-100,3,,-8.83,41.87,Praça Espanha,Caminha
+praca espanha,003,porto,4000100,4000-100,7,,-8.61,41.15,Praça Espanha,Porto
+rua entrequintas,004,porto,4050100,4050-100,319,,-8.63,41.16,Rua Entrequintas,Porto
+";
+        let mut idx = forward_postcode_index_for_country("pt-particle-placeless", rows, "pt");
+        let entries: Vec<(u8, String, String)> = vec![
+            (17, "avenida".to_owned(), String::new()),
+            (17, "praca".to_owned(), String::new()),
+            (17, "rua".to_owned(), String::new()),
+            (23, "enabled".into(), "1".into()),
+            (23, "forms".into(), "comma postal_city".into()),
+            (23, "postal_digits".into(), "7".into()),
+            (23, "postal_glue".into(), "1".into()),
+            (23, "postal_split".into(), "4".into()),
+            (23, "particle_words".into(), "do da de dos das".into()),
+        ];
+        idx.rules = crate::rules::from_section(&crate::rules::serialize_entries(&entries));
+        let street = |q: &str, silent: bool| {
+            particle_retry(&idx, q, 1, silent).map(|h| (h[0].street.clone(), h[0].commune.clone()))
+        };
+        assert_eq!(
+            street("Avenida de Berna, 45", true),
+            Some(("Avenida Berna".to_owned(), "Lisboa".to_owned()))
+        );
+        assert_eq!(
+            street("Avenida de Berna, 45", false),
+            None,
+            "only after silence"
+        );
+        assert_eq!(
+            street("Praça de Espanha 3", true),
+            None,
+            "the country holds two"
+        );
+        assert_eq!(
+            street("Avenida de Berna, Benfica", true),
+            None,
+            "a place is written"
+        );
+        assert_eq!(
+            street("Avenida de Berna 45, 1050-099", true),
+            None,
+            "a code is written"
+        );
+        // a neighbour close to the number written is taken, one far down the street is not
+        assert_eq!(
+            street("Rua de Entrequintas, 328", true),
+            Some(("Rua Entrequintas".to_owned(), "Porto".to_owned()))
+        );
+        assert_eq!(street("Rua de Entrequintas, 3", true), None);
+        // and the cascade asks it after silence
+        assert_eq!(
+            query_cascade_unmarked(&idx, None, "Avenida de Berna, 45", 1)
+                .first()
+                .map(|h| h.street.as_str()),
+            Some("Avenida Berna")
+        );
+        assert!(line_names_no_place("Avenida de Berna, 45A"));
+        assert!(!line_names_no_place("Avenida de Berna, 45, Lisboa"));
+        assert!(!line_names_no_place("Avenida de Berna 45 1050"));
+    }
+
+    #[test]
+    fn a_building_before_the_street_is_dropped_on_a_retry_on_a_sheet_that_asks_it() {
+        // "Palácio da Justiça - Rua da Sofia, 3000-389 Coimbra" (Portugal, 09.12.2026)
+        let rows =
+            "rua da sofia,001,coimbra,3000389,3000-389,10,,-8.43,40.21,Rua da Sofia,Coimbra\n"
+                .to_string();
+        let mut idx = forward_postcode_index_for_country("pt-lead", &rows, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            // the sheet's street types: "rua" opens a street
+            let mut entries: Vec<(u8, String, String)> =
+                vec![(17, "rua".to_owned(), String::new())];
+            entries.extend(
+                extra
+                    .iter()
+                    .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned())),
+            );
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("forms", "comma postal_city"),
+            ("postal_digits", "7"),
+            ("postal_glue", "1"),
+            ("postal_split", "4"),
+        ];
+        let street = |idx: &Index, q: &str| {
+            lead_segment_retry(idx, q, 1, &[]).and_then(|h| h.first().map(|h| h.street.clone()))
+        };
+        idx.rules = tail(&base);
+        assert_eq!(
+            street(&idx, "Palácio da Justiça - Rua da Sofia, 3000-389 Coimbra"),
+            None
+        );
+        idx.rules = tail(&[base.as_slice(), &[("lead_segment_retry", "1")]].concat());
+        let sofia = Some("Rua da Sofia".to_string());
+        // a dash alone, a comma, a bar
+        assert_eq!(
+            street(&idx, "Palácio da Justiça - Rua da Sofia, 3000-389 Coimbra"),
+            sofia
+        );
+        assert_eq!(
+            street(&idx, "Loja do Cidadão, Rua da Sofia 10, Coimbra"),
+            sofia
+        );
+        assert_eq!(
+            street(&idx, "Balcão Único | Rua da Sofia 10, Coimbra"),
+            sofia
+        );
+        // a dash inside a word does not cut; a line that opens with a street type is not retried
+        assert_eq!(street(&idx, "Santa-Rua da Sofia 10, Coimbra"), None);
+        assert_eq!(street(&idx, "Rua Nova, Rua da Sofia 10, Coimbra"), None);
+        // the first answer on the exact street stays; a retry off the exact street is not taken
+        let exact = query_cascade_unmarked(&idx, None, "Rua da Sofia 10, Coimbra", 1);
+        assert!(exact[0].flags.contains(&"street_exact"));
+        assert!(lead_segment_retry(
+            &idx,
+            "Palácio da Justiça - Rua da Sofia, Coimbra",
+            1,
+            &exact
+        )
+        .is_none());
+        // a typo: the retry answers the street fuzzily, and that is not taken
+        let fuzzy = query_cascade_unmarked(&idx, None, "Rua da Sofai 10, Coimbra", 1);
+        assert!(fuzzy
+            .first()
+            .is_some_and(|h| !h.flags.contains(&"street_exact")));
+        assert_eq!(
+            street(&idx, "Palácio da Justiça - Rua da Sofai 10, Coimbra"),
+            None
+        );
+    }
+
+    #[test]
+    fn an_answer_in_another_postal_region_than_written_is_dropped_on_a_sheet_that_asks_it() {
+        // "Rua do Carvalho, 3, 8501-857" answered a house under 5470-527, 517 km away; on the full sheet the parser
+        // model gives that answer, so the check is called on a hit of the fixture (Portugal, 09.12.2026)
+        let rows =
+            "rua do carvalho,001,porto,4000300,4000-300,3,,-8.61,41.15,Rua do Carvalho,Porto\n"
+                .to_string();
+        let mut idx = forward_postcode_index_for_country("pt-region", &rows, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            let entries: Vec<(u8, String, String)> = extra
+                .iter()
+                .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+                .collect();
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("forms", "comma postal_city"),
+            ("postal_digits", "7"),
+            ("postal_glue", "1"),
+            ("postal_split", "4"),
+        ];
+        idx.rules = tail(&base);
+        let mut hits = query_cascade_unmarked(&idx, None, "Rua do Carvalho, 3, 4000-300", 1);
+        assert_eq!(hits.first().map(|h| h.postcode.as_str()), Some("4000300"));
+        hits[0].flags.retain(|f| *f != "commune_exact");
+        // the cascade hands the check the line with the code glued
+        // without the key nothing is dropped
+        assert!(!written_region_differs(
+            &idx,
+            "Rua do Carvalho, 3, 8501857",
+            &hits
+        ));
+        idx.rules = tail(&[base.as_slice(), &[("postal_region_digits", "2")]].concat());
+        // another region (85 against 40), no town: dropped
+        assert!(written_region_differs(
+            &idx,
+            "Rua do Carvalho, 3, 8501857",
+            &hits
+        ));
+        // the same region, another code: stays
+        assert!(!written_region_differs(
+            &idx,
+            "Rua do Carvalho, 3, 4099857",
+            &hits
+        ));
+        assert!(!written_region_differs(
+            &idx,
+            "Rua do Carvalho, 3, 4000300",
+            &hits
+        ));
+        // no code written: stays
+        assert!(!written_region_differs(&idx, "Rua do Carvalho, 3", &hits));
+        // no answer: nothing to drop
+        assert!(!written_region_differs(
+            &idx,
+            "Rua do Carvalho, 3, 8501857",
+            &[]
+        ));
+        // the answer in the commune named: the code written may be wrong, the answer stays
+        hits[0].flags.push("commune_exact");
+        assert!(!written_region_differs(
+            &idx,
+            "Rua do Carvalho, 3, 8501857",
+            &hits
+        ));
+    }
+
+    #[test]
+    fn the_street_postal_retry_follows_silence_on_a_sheet_that_asks_it() {
+        // "Rua Carolina Ferreira Ribeiro, 2400-095 Leiria": the sheet keeps the street under 2410-095, and read with the
+        // code written the line was silent (Portugal, 09.12.2026)
+        let rows = "rua carolina ferreira ribeiro,001,leiria,2410095,2410-095,5,,-8.80,39.74,Rua Carolina Ferreira Ribeiro,Leiria\n"
+            .to_string();
+        let mut idx = forward_postcode_index_for_country("pt-silent-postal", &rows, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            let entries: Vec<(u8, String, String)> = extra
+                .iter()
+                .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+                .collect();
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("forms", "comma postal_city"),
+            ("postal_digits", "7"),
+            ("postal_glue", "1"),
+            ("postal_split", "4"),
+            ("street_postal_retry", "1"),
+        ];
+        let q = "Rua Carolina Ferreira Ribeiro, 2400-095 Leiria";
+        let precision = |idx: &Index, q: &str| {
+            query_cascade_unmarked(idx, None, q, 1)
+                .first()
+                .map(|h| h.precision)
+        };
+        // without the key the retry follows only a house next door; on the full sheet the line was silent, here
+        // another fallback finds the street, so the difference in answers is shown by the saved answers of the sets
+        idx.rules = tail(&base);
+        assert!(!street_postal_after_silence(&idx));
+        // asked after silence, it answers the written street in the town named
+        idx.rules = tail(&[base.as_slice(), &[("street_postal_silent", "1")]].concat());
+        assert!(street_postal_after_silence(&idx));
+        assert_eq!(precision(&idx, q), Some("street"));
+        // the retry itself answers only the written street, exact, in the town named
+        // (the cascade hands it the line with the code glued)
+        let glued = "Rua Carolina Ferreira Ribeiro, 2400095 Leiria";
+        assert_eq!(
+            street_postal_retry(&idx, glued, 1).map(|h| h[0].precision),
+            Some("street")
+        );
+        assert!(
+            street_postal_retry(&idx, "Rua Carolina Ferreira Ribeira, 2400095 Leiria", 1).is_none()
+        );
+        assert!(
+            street_postal_retry(&idx, "Rua Carolina Ferreira Ribeiro, 2400095 Batalha", 1)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_comma_before_an_ordinal_mark_is_read_as_a_dot_on_a_sheet_that_asks_it() {
+        // "Rua da Boavista, n,º 845 4820-703 Fafe": the comma cut the house number off its street (Portugal, 08.12.2026)
+        let rows = "rua boavista,001,fafe,4820703,4820-703,845,,-8.17,41.45,Rua Boavista,Fafe\n"
+            .to_string();
+        let mut idx = forward_postcode_index_for_country("pt-mark-comma", &rows, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            let entries: Vec<(u8, String, String)> = extra
+                .iter()
+                .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+                .collect();
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("postal_digits", "7"),
+            ("postal_split", "4"),
+        ];
+        idx.rules = tail(&[base.as_slice(), &[("ordinal_comma", "1")]].concat());
+        let folded = |q: &str| fold_ordinal_comma(&idx, q);
+        assert_eq!(
+            folded("Rua da Boavista, n,º 845 4820-703 Fafe").as_deref(),
+            Some("Rua da Boavista, nº 845 4820-703 Fafe")
+        );
+        assert_eq!(
+            folded("Praça D,ª Maria II, 1").as_deref(),
+            Some("Praça Dª Maria II, 1")
+        );
+        assert_eq!(folded("Rua X, N,° 3").as_deref(), Some("Rua X, N° 3"));
+        // a comma after a digit, before a space, or before a letter stays
+        assert_eq!(folded("Rua da Boavista, 845, 4820-703 Fafe"), None);
+        assert_eq!(folded("Rua 5,º Esq"), None);
+        assert_eq!(folded("Rua da Boavista, nº 845"), None);
+        assert_eq!(
+            folded("Rua da Boavista, n.º 845").as_deref(),
+            Some("Rua da Boavista, nº 845")
+        );
+        assert_eq!(folded("Rua n,o 845"), None);
+        // the cascade reaches the house
+        let house = |q: &str| {
+            query_cascade_unmarked(&idx, None, q, 1)
+                .first()
+                .and_then(|h| h.housenumber.clone())
+        };
+        assert_eq!(
+            house("Rua da Boavista, n,º 845 4820-703 Fafe").as_deref(),
+            Some("845")
+        );
+        assert_eq!(
+            house("Rua da Boavista, n.º 845 4820-703 Fafe").as_deref(),
+            Some("845")
+        );
+        // without the sheet's key nothing is read
+        idx.rules = tail(&base);
+        assert_eq!(fold_ordinal_comma(&idx, "Rua da Boavista, n,º 845"), None);
+    }
+
+    #[test]
+    fn floor_and_side_after_the_house_are_dropped_on_a_sheet_that_lists_them() {
+        // "Rua Direita, nº27, 1º andar, 9050-014 Funchal": the floor took the town's place and the line was silent
+        // (Portugal, 08.12.2026)
+        let rows =
+            "rua direita,001,funchal,9050014,9050-014,27,,-16.90,32.65,Rua Direita,Funchal\n"
+                .to_string();
+        let mut idx = forward_postcode_index_for_country("pt-floor", &rows, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            let entries: Vec<(u8, String, String)> = extra
+                .iter()
+                .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+                .collect();
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("postal_digits", "7"),
+            ("postal_split", "4"),
+            ("number_words", "n nº nr num"),
+        ];
+        idx.rules = tail(
+            &[
+                base.as_slice(),
+                &[("floor_words", "r/c andar piso esq dto frente")],
+            ]
+            .concat(),
+        );
+        let dropped = |q: &str| drop_floor_words(&idx, q);
+        // a part of floor words alone goes whole; floor words after the number leave their part
+        assert_eq!(
+            dropped("Rua Direita, nº27, 1º andar, 9050-014 Funchal").as_deref(),
+            Some("Rua Direita, 27, 9050-014 Funchal")
+        );
+        assert_eq!(
+            dropped("Av. Aquilino Ribeiro, 107, r/c esq, 3650-209 Vila Nova de Paiva").as_deref(),
+            Some("Av. Aquilino Ribeiro, 107, 3650-209 Vila Nova de Paiva")
+        );
+        assert_eq!(
+            dropped("Rua Direita 27 2º Dto., 9050-014 Funchal").as_deref(),
+            Some("Rua Direita 27, 9050-014 Funchal")
+        );
+        assert_eq!(
+            dropped("Rua Direita 27 2.º esq, 9050-014 Funchal").as_deref(),
+            Some("Rua Direita 27, 9050-014 Funchal")
+        );
+        // a number word with its mark glued to the number goes; without the mark it is parted
+        assert_eq!(
+            dropped("Rua da Igreja Nº18 7200-042 Évora").as_deref(),
+            Some("Rua da Igreja 18 7200-042 Évora")
+        );
+        assert_eq!(
+            dropped("Rua Luís de Camões, N5, 7800-508 Beja").as_deref(),
+            Some("Rua Luís de Camões, N 5, 7800-508 Beja")
+        );
+        // before any number the ordinal names the street, and a listed word is a word of the street
+        assert_eq!(dropped("Rua 1º de Maio 12, 9050-014 Funchal"), None);
+        assert_eq!(dropped("Rua do Piso 4, 9050-014 Funchal"), None);
+        assert_eq!(dropped("Rua Frente Mar, 3, 9050-014 Funchal"), None);
+        // a part of floor words before any number stays: nothing has been read as the house yet
+        assert_eq!(dropped("Andar, Rua Direita 27, 9050-014 Funchal"), None);
+        // an ordinal of three digits is no floor
+        assert_eq!(dropped("Rua Direita 27 100º, 9050-014 Funchal"), None);
+        // an ordinal in the street's name is no house number: a listed word after it is still the street's
+        assert_eq!(dropped("Rua 1º de Maio Frente, 12, 9050-014 Funchal"), None);
+        // a word glued to digits that is no number word stays
+        assert_eq!(dropped("Rua A12, 9050-014 Funchal"), None);
+        // the cascade answers the house once the floor is gone
+        let house = |q: &str| {
+            query_cascade_unmarked(&idx, None, q, 1)
+                .first()
+                .and_then(|h| h.housenumber.clone())
+        };
+        assert_eq!(
+            house("Rua Direita, nº27, 1º andar, 9050-014 Funchal").as_deref(),
+            Some("27")
+        );
+        // without the sheet's key nothing is dropped
+        idx.rules = tail(&base);
+        assert_eq!(
+            drop_floor_words(&idx, "Rua Direita, nº27, 1º andar, 9050-014 Funchal"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_candidate_under_the_written_code_goes_first_on_a_sheet_that_asks_it() {
+        // "Rua da Escola nº 7 2550-012 Cadaval" answered house 7 of "Travessa Escola" under another code, while
+        // "Rua Escola 7" under 2550-012 stood second (Portugal, 08.12.2026)
+        let rows = "rua escola,001,cadaval,2550012,2550-012,7,,-9.10,39.20,Rua Escola,Cadaval\n\
+                    travessa escola,002,cadaval,2550099,2550-099,7,,-9.20,39.30,Travessa Escola,Cadaval\n"
+            .to_string();
+        let mut idx = forward_postcode_index_for_country("pt-code-first", &rows, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            let entries: Vec<(u8, String, String)> = extra
+                .iter()
+                .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+                .collect();
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("forms", "comma postal_city"),
+            ("postal_digits", "7"),
+            ("postal_split", "4"),
+            ("postal_glue", "1"),
+        ];
+        idx.rules = tail(&[base.as_slice(), &[("postal_code_first", "1")]].concat());
+        let under = |code: &str| {
+            let mut h = hit("house", 0.9, vec![]);
+            h.postcode = code.to_owned();
+            h.street = "Travessa Escola".to_owned();
+            vec![h]
+        };
+        let q = "Rua da Escola 7 2550012 Cadaval";
+        // the first answer under another code gives way to the candidate under the code written
+        let moved =
+            written_code_first(&idx, q, 1, &under("2550099")).expect("a candidate under the code");
+        assert_eq!(moved.len(), 1);
+        assert_eq!(moved[0].postcode.replace('-', ""), "2550012");
+        assert_eq!(moved[0].street, "Rua Escola");
+        // a house number of the line is no code: only the sheet's length reads as one
+        assert!(
+            written_code_first(&idx, "Rua da Escola 2550 Cadaval", 1, &under("2550099")).is_none()
+        );
+        // already under the code (as written or with its hyphen), no answer, no code written, a code nobody holds
+        assert!(written_code_first(&idx, q, 1, &under("2550012")).is_none());
+        assert!(written_code_first(&idx, q, 1, &under("2550-012")).is_none());
+        assert!(written_code_first(&idx, q, 1, &[]).is_none());
+        assert!(
+            written_code_first(&idx, "Rua da Escola 7 Cadaval", 1, &under("2550099")).is_none()
+        );
+        assert!(written_code_first(
+            &idx,
+            "Rua da Escola 7 2550555 Cadaval",
+            1,
+            &under("2550099")
+        )
+        .is_none());
+        // without the sheet's key nothing moves
+        idx.rules = tail(&base);
+        assert!(written_code_first(&idx, q, 1, &under("2550099")).is_none());
+    }
+
+    #[test]
+    fn a_glued_seven_digit_code_is_the_postcode_and_picks_the_namesake_under_it() {
+        // "Largo da Barreira 13, 5360-170" took the namesake in Lodões (5360-080): seven glued digits were never a code,
+        // and the line had no place to tell the two streets apart (Portugal, 08.12.2026)
+        let rows = "largo da barreira,001,lodoes,5360080,5360-080,14,,-7.10,41.30,Largo da Barreira,Lodões\n\
+                    largo da barreira,002,santa comba de vilarica,5360170,5360-170,9,,-7.20,41.40,Largo da Barreira,Santa Comba de Vilariça\n"
+            .to_string();
+        let mut idx = forward_postcode_index_for_country("pt-cp7", &rows, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            let entries: Vec<(u8, String, String)> = extra
+                .iter()
+                .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned()))
+                .collect();
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let base = [
+            ("enabled", "1"),
+            ("forms", "comma postal_city"),
+            ("postal_digits", "7"),
+            ("postal_split", "4"),
+        ];
+        idx.rules = tail(&[base.as_slice(), &[("postal_glue", "1")]].concat());
+        let answer = |idx: &Index, q: &str| {
+            query_cascade_unmarked(idx, None, q, 1)
+                .first()
+                .map(|h| (h.commune.clone(), h.flags.contains(&"pc_exact")))
+        };
+        for q in [
+            "Largo da Barreira 13, 5360-170",
+            "Largo da Barreira 13, 5360170",
+        ] {
+            assert_eq!(
+                answer(&idx, q),
+                Some(("Santa Comba de Vilariça".to_owned(), true)),
+                "{q}"
+            );
+        }
+        assert_eq!(
+            answer(&idx, "Largo da Barreira 13, 5360-080").map(|a| a.0),
+            Some("Lodões".to_owned())
+        );
+        // the predicate: the sheet's own length, glued, all digits
+        {
+            let _scope = crate::rules::scope(idx.rules);
+            assert!(is_glued_long_postcode("5360170"));
+            assert!(!is_glued_long_postcode("536017"));
+            assert!(!is_glued_long_postcode("53601700"));
+            assert!(!is_glued_long_postcode("536017a"));
+        }
+        // without `postal_glue` the seven digits stay what they were
+        idx.rules = tail(&base);
+        let _scope = crate::rules::scope(idx.rules);
+        assert!(!is_glued_long_postcode("5360170"));
     }
 
     #[test]
@@ -29977,6 +32829,58 @@ mod tests {
     }
 
     #[test]
+    fn the_hyphen_retry_answers_no_house_when_the_line_writes_no_number_but_its_code() {
+        // "Avenida Dr. António José de Almeida, 3720-239": the hyphen form read house 3720 and answered house 422
+        // next door in Viseu, 51 km away (Portugal, 08.12.2026)
+        let rules = |extra: &[(&str, &str)]| {
+            let mut entries: Vec<(u8, String, String)> = vec![
+                (23, "enabled".into(), "1".into()),
+                (23, "postal_digits".into(), "7".into()),
+                (23, "postal_split".into(), "4".into()),
+            ];
+            entries.extend(
+                extra
+                    .iter()
+                    .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned())),
+            );
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        let answer = |precision: &'static str, n: Option<&str>| {
+            let mut hit = hit(precision, 0.9, vec![]);
+            hit.housenumber = n.map(str::to_owned);
+            vec![(hit, [0.0; N_FEATS])]
+        };
+        let _scope = crate::rules::scope(rules(&[("postal_hyphen_house_guard", "1")]));
+        let guard = |raw: &str, precision: &'static str, n: Option<&str>| {
+            let rewritten = postal_retry(raw).expect("a code to rewrite");
+            code_read_as_house(raw, &rewritten, &answer(precision, n))
+        };
+        // no number but the code: any house is the code's group read as a number, whatever number it answers
+        let almeida = "Avenida Dr. António José de Almeida, 3720239";
+        assert!(guard(almeida, "near", Some("422")));
+        assert!(guard(almeida, "house", Some("3720")));
+        assert!(guard(almeida, "interp", Some("3700")));
+        // the street itself, a house number of the line's own, a number in the street's name: the answer stands
+        assert!(!guard(almeida, "street", None));
+        assert!(!guard(
+            "Av. Joaquim José Fernandes 72, 2830383 Barreiro",
+            "house",
+            Some("72")
+        ));
+        assert!(!guard("Avenida 25 de Abril, 2580367", "near", Some("25")));
+        // a code of another length is a number of the line
+        assert!(!guard("Rua da Paz 123, 2580367", "near", Some("123")));
+        // without the sheet's key nothing is dropped
+        let _scope = crate::rules::scope(rules(&[]));
+        let rewritten = postal_retry(almeida).unwrap();
+        assert!(!code_read_as_house(
+            almeida,
+            &rewritten,
+            &answer("near", Some("422"))
+        ));
+    }
+
+    #[test]
     fn a_postal_prefix_goes_before_the_split_code_is_glued() {
         // "Březová 426/47, PSČ 405 02 Děčín": dropped late the code stayed split and "405" was read as the house
         // (Czechia, 04.12.2026)
@@ -32419,6 +35323,191 @@ mod tests {
     }
 
     #[test]
+    fn the_next_towns_range_answer_on_the_same_street_does_not_replace_the_named_city() {
+        // "30 Back River Road, Merrimack, NH": Merrimack holds the street as one range point
+        // (house 22, a neighbour), Bedford 8 km on holds the same street as range points around
+        // 30 (an interpolation). The umbrella is read for a real house; its own range answer is
+        // no better than the city's, so Merrimack stays. A real house 30 in Bedford still wins,
+        // and so does Bedford when Merrimack's neighbour is far from the number written.
+        let rows = |bedford_suffix: &str, merrimack_house: u32| {
+            format!(
+                "back river road,001,merrimack,03054,03054,{merrimack_house},~,-71.4900,42.8600,Back River Road,Merrimack\n\
+                 back river road,002,bedford,03110,03110,20,{bedford_suffix},-71.5200,42.9300,Back River Road,Bedford\n\
+                 back river road,002,bedford,03110,03110,30,{bedford_suffix},-71.5205,42.9305,Back River Road,Bedford\n\
+                 back river road,002,bedford,03110,03110,40,{bedford_suffix},-71.5210,42.9310,Back River Road,Bedford\n"
+            )
+        };
+        let entries = vec![
+            (23, "enabled".to_owned(), "1".to_owned()),
+            (23, "regions".to_owned(), "NH".to_owned()),
+            (23, "forms".to_owned(), "comma region_postal".to_owned()),
+            (23, "postal_digits".to_owned(), "5".to_owned()),
+            (23, "postal_split".to_owned(), "5".to_owned()),
+            (16, "road".to_owned(), String::new()),
+            (27, "merrimack".to_owned(), "NH 42.8600 -71.4900".to_owned()),
+        ];
+        let top = |rows: &str, label: &str, q: &str| {
+            let mut idx = forward_postcode_index_for_country(label, rows, "xx");
+            idx.rules = crate::rules::from_section(&crate::rules::serialize_entries(&entries));
+            idx.query(q, 1)
+                .first()
+                .map(|h| (h.commune.clone(), h.precision))
+        };
+        let q = "30 Back River Road, Merrimack, NH";
+        assert_eq!(
+            top(&rows("~", 22), "widen-range-same-street", q),
+            Some(("Merrimack".to_owned(), "near"))
+        );
+        // a real house on the same street next door is what the umbrella is read for
+        assert_eq!(
+            top(&rows("", 22), "widen-point-same-street", q).map(|(c, _)| c),
+            Some("Bedford".to_owned())
+        );
+        // the city's neighbour far from the number written settles nothing
+        assert_eq!(
+            top(&rows("~", 900), "widen-range-far-neighbour", q).map(|(c, _)| c),
+            Some("Bedford".to_owned())
+        );
+    }
+
+    #[test]
+    fn the_same_street_elsewhere_needs_the_named_city_itself() {
+        let q = "30 Back River Road, Merrimack, NH";
+        let city = |flags: Vec<&'static str>| {
+            let (mut h, _) = quadrant_hit("interp", flags, "Back River Road");
+            h.housenumber = Some("30".to_owned());
+            h
+        };
+        let (wide, _) = quadrant_hit(
+            "interp",
+            vec!["street_exact", "commune_exact", "range"],
+            "Back River Road",
+        );
+        assert!(same_street_elsewhere(
+            &city(vec!["street_exact", "commune_exact"]),
+            &wide,
+            q
+        ));
+        // the street found beside the city, not in it ("Saint Louis" for "St. Louis"), holds nothing
+        assert!(!same_street_elsewhere(
+            &city(vec!["street_exact"]),
+            &wide,
+            q
+        ));
+        // a fuzzy street in the city holds nothing either
+        assert!(!same_street_elsewhere(
+            &city(vec!["street_fuzzy", "commune_exact"]),
+            &wide,
+            q
+        ));
+        // a real house of the next town is what the umbrella is read for
+        let (house, _) = quadrant_hit(
+            "house",
+            vec!["street_exact", "commune_exact"],
+            "Back River Road",
+        );
+        assert!(!same_street_elsewhere(
+            &city(vec!["street_exact", "commune_exact"]),
+            &house,
+            q
+        ));
+        // another street of the next town is no repeat of the city's
+        let (other, _) = quadrant_hit("interp", vec!["street_exact", "range"], "Front River Road");
+        assert!(!same_street_elsewhere(
+            &city(vec!["street_exact", "commune_exact"]),
+            &other,
+            q
+        ));
+    }
+
+    #[test]
+    fn the_city_repeated_after_the_street_is_read_past() {
+        let rules = |flag: bool| {
+            let mut entries = vec![
+                (23, "enabled".to_owned(), "1".to_owned()),
+                (23, "regions".to_owned(), "NC".to_owned()),
+                (23, "forms".to_owned(), "comma region_postal".to_owned()),
+                (23, "postal_digits".to_owned(), "5".to_owned()),
+                (23, "postal_split".to_owned(), "5".to_owned()),
+                (16, "road".to_owned(), String::new()),
+                (16, "rd".to_owned(), String::new()),
+                (16, "street".to_owned(), String::new()),
+                (16, "st".to_owned(), String::new()),
+                (16, "drive".to_owned(), String::new()),
+                (24, "rd".to_owned(), "road".to_owned()),
+                (24, "road".to_owned(), "rd".to_owned()),
+            ];
+            if flag {
+                entries.push((23, "street_type_last".to_owned(), "1".to_owned()));
+            }
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        {
+            let _scope = crate::rules::scope(rules(true));
+            assert_eq!(
+                strip_repeated_city("7552 CHAPEL RIDGE RD CHARLOTTE NC, CHARLOTTE, NC").as_deref(),
+                Some("7552 CHAPEL RIDGE RD, CHARLOTTE, NC")
+            );
+            assert_eq!(
+                strip_repeated_city("1454 ACADEMY ST CHARLOTTE, CHARLOTTE, NC").as_deref(),
+                Some("1454 ACADEMY ST, CHARLOTTE, NC")
+            );
+            // The city written once, before the comma, is the city of the line and stays.
+            assert_eq!(
+                strip_repeated_city("135 AUBURN DRIVE NE CHARLOTTE, NC 28202"),
+                None
+            );
+            assert_eq!(
+                strip_repeated_city("1000 BISSONNET STREET; CHARLOTTE, NC 28202"),
+                None
+            );
+            assert_eq!(
+                strip_repeated_city("7552 CHAPEL RIDGE RD CHARLOTTE, RALEIGH, NC"),
+                None
+            );
+            assert_eq!(
+                strip_repeated_city("394 CHEMIN DE CHARLOTTE, CHARLOTTE, NC"),
+                None
+            );
+            // the name of a street that ends with the city stays whole
+            assert_eq!(
+                strip_repeated_city("12 QUEEN CHARLOTTE, CHARLOTTE, NC"),
+                None
+            );
+            // the city inside the street is no repeat
+            assert_eq!(
+                strip_repeated_city("12 QUEEN CHARLOTTE ST, CHARLOTTE, NC"),
+                None
+            );
+            // another city after the street is not the one the tail names
+            assert_eq!(
+                strip_repeated_city("5 MAIN ST RALEIGH NC, CHARLOTTE, NC"),
+                None
+            );
+        }
+        {
+            let _scope = crate::rules::scope(rules(false));
+            assert_eq!(
+                strip_repeated_city("7552 CHAPEL RIDGE RD CHARLOTTE NC, CHARLOTTE, NC"),
+                None
+            );
+        }
+        // through the query: the repeat no longer sends the street to a "Charlotte …" street
+        let mut idx = forward_postcode_index_for_country(
+            "repeated-city",
+            "chapel ridge road,001,charlotte,28277,28277,7552,,-80.8000,35.0500,Chapel Ridge Road,Charlotte\n\
+             charlotte park drive,002,charlotte,28217,28217,4651,,-80.9000,35.1800,Charlotte Park Drive,Charlotte\n",
+            "xx",
+        );
+        idx.rules = rules(true);
+        let top = idx.query("7552 CHAPEL RIDGE RD CHARLOTTE NC, CHARLOTTE, NC", 1);
+        assert_eq!(
+            top.first().map(|h| (h.street.as_str(), h.precision)),
+            Some(("Chapel Ridge Road", "house"))
+        );
+    }
+
+    #[test]
     fn a_range_point_answer_in_the_named_city_does_not_hide_the_house_under_the_umbrella() {
         // Same geography as above, but the commune "Atlanta" now holds range points of the
         // exact "Peachtree Street" (TIGER, suffix "~") spanning house 1: read alone they give
@@ -33128,6 +36217,88 @@ mod tests {
         idx.rules = tail(&[]);
         assert_eq!(
             glue_split_postcodes(&idx, "Grodzka 52, 31-044 Kraków"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_spaced_code_too_long_for_a_house_range_is_glued_anywhere_on_a_sheet_that_asks_it() {
+        // Portugal writes "2700-160"; lines write "2700 160" and "4570 - 203" too, mid-segment, and kept no code
+        let rows = "avenida cardoso lopes,001,amadora,2700160,2700-160,29,,-9.23,38.75,Avenida Cardoso Lopes,Amadora\n";
+        let mut idx = forward_postcode_index_for_country("postal-loose", rows, "pt");
+        let tail = |extra: &[(&str, &str)]| {
+            let mut entries: Vec<(u8, String, String)> = vec![
+                (23, "enabled".into(), "1".into()),
+                (23, "forms".into(), "comma".into()),
+                (23, "postal_digits".into(), "7".into()),
+                (23, "postal_split".into(), "4".into()),
+                (23, "postal_glue".into(), "1".into()),
+            ];
+            entries.extend(
+                extra
+                    .iter()
+                    .map(|(k, v)| (23, (*k).to_owned(), (*v).to_owned())),
+            );
+            crate::rules::from_section(&crate::rules::serialize_entries(&entries))
+        };
+        idx.rules = tail(&[("postal_loose_glue", "1")]);
+        let glue = |q: &str| glue_split_postcodes(&idx, q);
+        assert_eq!(
+            glue("Avenida Cardoso Lopes, 29- B, 2700 160").as_deref(),
+            Some("Avenida Cardoso Lopes, 29- B, 2700160"),
+            "alone in its segment"
+        );
+        assert_eq!(
+            glue("Rua Comendador Araújo, nº 199 4570 - 203 Póvoa de Varzim").as_deref(),
+            Some("Rua Comendador Araújo, nº 199 4570203 Póvoa de Varzim"),
+            "a spaced hyphen between a house and a name"
+        );
+        assert_eq!(
+            glue("Avenida do Ciclo 5225 – 101 Miranda do Douro").as_deref(),
+            Some("Avenida do Ciclo 5225101 Miranda do Douro"),
+            "between two names"
+        );
+        assert_eq!(
+            glue("Rua Diário de Notícias 2 2138 181 Benavente").as_deref(),
+            Some("Rua Diário de Notícias 2 2138181 Benavente")
+        );
+        // the hyphen form between two names keeps its old reading unless the sheet keeps houses under the code;
+        // other lengths are no code
+        assert_eq!(glue("Praça do Município 3754-500 Águeda"), None);
+        assert_eq!(
+            glue("Avenida Cardoso Lopes 2700-160 Amadora"),
+            None,
+            "no roster yet"
+        );
+        assert_eq!(glue("Rua Escolas 450 518 Espinho"), None);
+        assert_eq!(glue("Rua Escolas 4500 51 Espinho"), None);
+        idx.rules = tail(&[("postal_loose_glue", "1"), ("postal_roster", "1")]);
+        idx.postal_roster = idx.build_postal_roster();
+        assert_eq!(
+            glue_split_postcodes(&idx, "Avenida Cardoso Lopes 2700-160 Amadora").as_deref(),
+            Some("Avenida Cardoso Lopes 2700160 Amadora"),
+            "a code the sheet keeps, between two names"
+        );
+        assert_eq!(
+            glue_split_postcodes(&idx, "Praça do Município 3754-500 Águeda"),
+            None,
+            "a code the sheet does not keep"
+        );
+        // without the sheet's word the spaced groups are left as written
+        idx.rules = tail(&[("postal_roster", "1")]);
+        assert_eq!(
+            glue_split_postcodes(&idx, "Avenida Cardoso Lopes 2700-160 Amadora"),
+            None
+        );
+        assert_eq!(
+            glue_split_postcodes(&idx, "Avenida Cardoso Lopes, 29- B, 2700 160"),
+            None
+        );
+        assert_eq!(
+            glue_split_postcodes(
+                &idx,
+                "Rua Comendador Araújo, nº 199 4570 - 203 Póvoa de Varzim"
+            ),
             None
         );
     }

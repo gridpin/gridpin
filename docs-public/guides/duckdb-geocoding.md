@@ -1,6 +1,6 @@
 # Geocode addresses inside DuckDB
 
-This guide is also on the site: <https://gridpin.dev/duckdb-geocoding>.
+This guide is also on the site: <https://gridpin.dev/from/github/duckdb-geocoding>.
 
 Install the extension from the DuckDB community repository, load a country file and geocode a whole table in SQL. No service to call, no keys.
 
@@ -26,4 +26,4 @@ Both functions return the standard JSON response as a string; unpack it with `->
 
 ## One country at a time
 
-One file is loaded per session. To switch countries, run `SELECT gridpin_reset();` as its own statement, then load the next file. Details: [documentation](https://gridpin.dev/docs#duckdb).
+One file is loaded per session. To switch countries, run `SELECT gridpin_reset();` as its own statement, then load the next file. Details: [documentation](https://gridpin.dev/from/github/docs#duckdb).

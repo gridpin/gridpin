@@ -18,7 +18,7 @@ curl "http://gridpin-fr:8080/search?q=1+rue+de+la+Paix,+Paris&format=json"
 
 The server answers its own API (`/v1/…`, listed at `/`) and the paths of Nominatim (`/search`, `/reverse`) and
 Photon (`/photon/api`). The country codes are those of the release's images: `gridpin sheets list` prints them, and
-the [sheets page](https://gridpin.dev/layers) names each file and its sources.
+the [sheets page](https://gridpin.dev/from/helm/layers) names each file and its sources.
 
 ## Values
 
@@ -42,8 +42,8 @@ the [sheets page](https://gridpin.dev/layers) names each file and its sources.
   most, inside the 30 s grace period). Images of 0.10.0 do not hear SIGTERM, and stopping a pod waits the 30 s. Nothing
   is lost, the server keeps no state.
 - One country per pod. Several countries in one server, keys per client and metrics are in the
-  [documentation](https://gridpin.dev/docs#multi-sheet).
+  [documentation](https://gridpin.dev/from/helm/docs#multi-sheet).
 - The country files come from Overture Maps and national open data under their own licenses; the
-  [attributions](https://gridpin.dev/layers) are inside each image at `/usr/share/doc/gridpin/ATTRIBUTIONS.md`.
+  [attributions](https://gridpin.dev/from/helm/layers) are inside each image at `/usr/share/doc/gridpin/ATTRIBUTIONS.md`.
 
 The chart is Apache-2.0. Source and issues: <https://github.com/gridpin/gridpin>.

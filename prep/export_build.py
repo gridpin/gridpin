@@ -27,6 +27,7 @@ compression = ", COMPRESSION gzip" if str(OUT).endswith(".gz") else ""
 con = connect_tuned()
 cols = {r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {SRC_SQL}").fetchall()}
 prov = "provincia_norm" if "provincia_norm" in cols else "''"
+prov_order = ", provincia_norm" if "provincia_norm" in cols else ""  # a literal may not stand in ORDER BY
 # full postcode string (e.g. NL "1012XJ"); fall back to numeric code_postal when absent
 cpd = "code_postal_display" if "code_postal_display" in cols else "code_postal"
 # Zero-padded ordinals ("02nd st", "09th ave": 6,662 US rows, San Francisco among them) are the
@@ -52,7 +53,12 @@ con.execute(f"""
         -- would silently shift positional sort keys, and a bare
         -- `rep` here would be ambiguous against the source column.
         ORDER BY trim(regexp_replace({ORDINAL_SQL}, '\\s+', ' ', 'g')), code_insee, numero,
-                 coalesce(lower(regexp_replace(rep, '[\\s\\-/\\.ʻʼ‘]', '', 'g')), ''), lon, lat
+                 coalesce(lower(regexp_replace(rep, '[\\s\\-/\\.ʻʼ‘]', '', 'g')), ''), lon, lat,
+                 -- then every other output column: two rows at one point with one number may still differ in the
+                 -- written name or the postcode (Portugal 08.12.2026: 710 groups, «Rua José …» and «Rua Jose …»),
+                 -- and their order changed the sheet's bytes between two builds of one input
+                 nom_voie, nom_commune, code_postal, {cpd},
+                 trim(regexp_replace(nom_commune_norm, '\\s+', ' ', 'g')){prov_order}
     ) TO '{OUT}' (FORMAT csv, HEADER true{compression})
 """)
 print(f"{OUT} ready: {OUT.stat().st_size/1e6:.0f} MB in {time.time()-t0:.0f} s")

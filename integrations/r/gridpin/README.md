@@ -37,8 +37,8 @@ R-universe serves binary packages for Windows and macOS, which need no Rust. Ins
 source (Linux, or any system without a binary) builds the Rust code, so it needs `cargo` and `rustc`
 1.87 or newer (`apt-get install cargo rustc`, `dnf install cargo`, or <https://rustup.rs>).
 
-Covered countries and file sizes: <https://gridpin.dev/guides#countries>. Quality figures:
-<https://gridpin.dev/bench>.
+Covered countries and file sizes: <https://gridpin.dev/from/r-universe/guides#countries>. Quality figures:
+<https://gridpin.dev/from/r-universe/bench>.
 
 Sheets are stored in `tools::R_user_dir("gridpin", "cache")`, or in `GRIDPIN_HOME` if set. A
 sheet already downloaded by the Python package `gridpin-mcp` is found and used as is. Set

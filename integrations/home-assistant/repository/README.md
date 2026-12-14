@@ -10,16 +10,16 @@ A sensor per device tracker whose state is its street address. The address comes
 ## You need a server
 
 GridPin answers from one file per country. Files exist for Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico,
-the Netherlands, New Zealand, Poland, Serbia, Spain and the United States.
+the Netherlands, New Zealand, Poland, Portugal, Serbia, Spain and the United States.
 
-With Docker, on any machine of your network (the tag is the country: `au be br ca cz de es fr it mx nl nz pl rs us`; the
+With Docker, on any machine of your network (the tag is the country: `au be br ca cz de es fr it mx nl nz pl pt rs us`; the
 image is linux/amd64):
 
 ```bash
 docker run -d --restart unless-stopped -p 8080:8080 ghcr.io/gridpin/gridpin:us
 ```
 
-Or with the [GridPin program](https://gridpin.dev/docs#install):
+Or with the [GridPin program](https://gridpin.dev/from/hacs/docs#install):
 
 ```bash
 gridpin serve "$(gridpin sheets fetch us)" --host 0.0.0.0

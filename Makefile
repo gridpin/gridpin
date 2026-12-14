@@ -14,7 +14,7 @@ GEONAMES_MX=data/geonames_mx.txt
 # All recipes are phony (not files). Without this, a file named like a target (e.g. `smoke`)
 # in the working dir makes `make` consider the target up to date and silently skip the recipe — which
 # let the release check skip its provenance verification.
-.PHONY: home-assistant-venv test-home-assistant spark-venv test-spark orchestrators-venv test-orchestrators test-java test-node-red photos-venv test-photos address-check-venv test-address-check test-libreoffice engine bindings duckdb-ext third-party-licenses fr nl it rs es br us mx au pl nz de de-recovery de-recovery-attempt-3 de-regress de-regress-dirty fr-poi poi mc smoke test test-py test-duckdb test-node langchain-venv test-langchain test-qgis qgis-plugin-zip be cz http public-bench-contract public-bench
+.PHONY: home-assistant-venv test-home-assistant spark-venv test-spark orchestrators-venv test-orchestrators test-java test-node-red photos-venv test-photos address-check-venv test-address-check test-libreoffice engine bindings duckdb-ext third-party-licenses fr nl it rs es br us mx au pl nz de de-recovery de-recovery-attempt-3 de-regress de-regress-dirty fr-poi poi mc smoke test test-py test-duckdb test-node langchain-venv test-langchain test-qgis qgis-plugin-zip be cz pt http public-bench-contract public-bench
 
 engine:
 	cargo build --release --manifest-path gridpin/Cargo.toml
@@ -350,6 +350,14 @@ cz: engine
 	GRIDPIN_MEM=3GB nice -n 19 python3 prep/export_build.py data/cz_norm.parquet data/build_cz.csv.gz
 	$(if $(wildcard rules),python3 prep/cz_rules.py,)
 	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_cz.csv.gz data/cz.bin $(MODELS) --meta data/cz_manifest.json
+
+pt: RULES=$(if $(wildcard rules),--rules rules/pt,)
+# CAOP 2025 of DGT is the second input (prep/pt_bnm.py); GRIDPIN_PT_LAYOUT picks the street-key layout (a, b, k, n2).
+pt: engine
+	nice -n 19 python3 prep/overture.py PT
+	GRIDPIN_MEM=3GB nice -n 19 python3 prep/export_build.py data/pt_norm.parquet data/build_pt.csv.gz
+	$(if $(wildcard rules),python3 prep/pt_rules.py,)
+	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_pt.csv.gz data/pt.bin $(MODELS) --meta data/pt_manifest.json
 
 pl: RULES=$(if $(wildcard rules),--rules rules/pl,)
 # The known houses (Overture places at a house) are read from the build input, so the rule pack follows it.

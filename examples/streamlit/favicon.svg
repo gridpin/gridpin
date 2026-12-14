@@ -1,0 +1,26 @@
+<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <!-- small-size variant: no bloom, thicker strokes, same node (155,102) -->
+  <defs>
+    <radialGradient id="bgS" cx="0.5" cy="0.38" r="0.9">
+      <stop offset="0" stop-color="#161c2a"/><stop offset="1" stop-color="#0a0d13"/>
+    </radialGradient>
+    <linearGradient id="wV" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="256">
+      <stop offset="0" stop-color="#e08443"/><stop offset="0.4" stop-color="#ffb27a"/><stop offset="1" stop-color="#e08443"/>
+    </linearGradient>
+    <linearGradient id="wH" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="256" y2="0">
+      <stop offset="0" stop-color="#e08443"/><stop offset="0.6" stop-color="#ffb27a"/><stop offset="1" stop-color="#e08443"/>
+    </linearGradient>
+  </defs>
+  <path d="M128 0 C 25 0 0 25 0 128 C0 231 25 256 128 256 C231 256 256 231 256 128 C256 25 231 0 128 0 Z" fill="url(#bgS)"/>
+  <g stroke="#3a465e" stroke-width="7" stroke-linecap="round">
+    <line x1="49" y1="26" x2="49" y2="230"/>
+    <line x1="26" y1="208" x2="230" y2="208"/>
+  </g>
+  <g stroke-linecap="round">
+    <line x1="155" y1="18" x2="155" y2="238" stroke="url(#wV)" stroke-width="16"/>
+    <line x1="18" y1="102" x2="238" y2="102" stroke="url(#wH)" stroke-width="16"/>
+  </g>
+  <circle cx="155" cy="102" r="40" fill="#0d1119"/>
+  <circle cx="155" cy="102" r="28" fill="#ff9d5c"/>
+  <circle cx="155" cy="102" r="11" fill="#fff1e4"/>
+</svg>

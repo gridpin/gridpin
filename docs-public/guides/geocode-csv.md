@@ -1,6 +1,6 @@
 # Batch geocode a CSV: addresses to latitude and longitude
 
-This guide is also on the site: <https://gridpin.dev/geocode-csv>.
+This guide is also on the site: <https://gridpin.dev/from/github/geocode-csv>.
 
 A spreadsheet of addresses in, latitude and longitude out, on your own machine. No sign-up, no quota, no per-row bill.
 
@@ -67,8 +67,26 @@ COPY (
 
 The community catalog serves the current release on DuckDB 1.5.6 or newer; older DuckDB versions install an older build. Check what you got with `SELECT extension_version FROM duckdb_extensions();`.
 
-Use the path that `gridpin-fetch rs` printed. More on the extension: [geocode inside DuckDB](https://gridpin.dev/duckdb-geocoding).
+Use the path that `gridpin-fetch rs` printed. More on the extension: [geocode inside DuckDB](https://gridpin.dev/from/github/duckdb-geocoding).
 
 ## From Excel
 
-Save the sheet as **CSV UTF-8** (File → Save As), geocode that file, and open the result in Excel. The input must be UTF-8: a file in another encoding stops with a message instead of guessing at the letters.
+Excel does not call GridPin itself: you save the sheet as a CSV file, run one command on it and open the result back in Excel. You need the `gridpin` program ([install](https://gridpin.dev/from/github/docs#install)) and the file of your country ([countries](https://gridpin.dev/from/github/countries)).
+
+1. Name the column with the addresses **address**. If the address is split over several columns (street, city), keep them and name them in the command in step 3.
+
+2. File → Save As, format **CSV UTF-8 (Comma delimited) (.csv)**, for example `addresses.csv`. Only the active sheet is saved. Plain “CSV” is not UTF-8, and the command stops with a message rather than guessing at the letters.
+
+3. Run the command in a terminal, in the folder of the file:
+
+```
+$ gridpin batch serbia.bin addresses.csv geocoded.csv
+# the address in two columns, Street and City:
+$ gridpin batch serbia.bin addresses.csv geocoded.csv --column "Street,City"
+# Excel wrote ; between the columns:
+$ gridpin batch serbia.bin addresses.csv geocoded.csv --delimiter ";"
+```
+
+In regions where a comma is the decimal separator (most of Europe) Excel puts `;` between columns even in “Comma delimited”; the command then answers “no address column”, and `--delimiter ";"` fixes it.
+
+4. Open `geocoded.csv` in Excel with Data → From Text/CSV, file origin **65001: Unicode (UTF-8)**, delimiter **comma**. A double-click may show accented letters wrongly or put every row into one column. The result is your sheet with the columns `gp_lat`, `gp_lon` and `gp_precision` added; a row with empty coordinates is an address the file could not place.

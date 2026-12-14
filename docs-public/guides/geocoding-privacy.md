@@ -1,6 +1,6 @@
 # What leaves your machine: nothing
 
-This guide is also on the site: <https://gridpin.dev/geocoding-privacy>.
+This guide is also on the site: <https://gridpin.dev/from/github/geocoding-privacy>.
 
 An address is personal data, and in a hospital or a social service it is health data. A cloud geocoder receives every address you send it. GridPin reads a file on your disk and opens no connection.
 

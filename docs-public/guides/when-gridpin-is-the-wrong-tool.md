@@ -1,6 +1,6 @@
 # When GridPin is the wrong tool
 
-This guide is also on the site: <https://gridpin.dev/when-gridpin-is-the-wrong-tool>.
+This guide is also on the site: <https://gridpin.dev/from/github/when-gridpin-is-the-wrong-tool>.
 
 GridPin turns addresses into coordinates from a country file on your own machine. These are the jobs it does not do, and what to look at for each.
 
@@ -22,7 +22,7 @@ Names belong to their projects and owners. Naming a service here is not a rating
 
 ## What the wrong job looks like
 
-The country files today: Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, Netherlands, New Zealand, Poland, Serbia, Spain and United States. A London address asked of the file of the United States comes back as a house on another continent; `confidence` 0.2 and the flag `ambiguous_far` say how little to trust it:
+The country files today: Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, Netherlands, New Zealand, Poland, Portugal, Serbia, Spain and United States. A London address asked of the file of the United States comes back as a house on another continent; `confidence` 0.2 and the flag `ambiguous_far` say how little to trust it:
 
 ```
 $ gridpin query usa.bin "221B Baker Street, London" -k 1
@@ -44,4 +44,4 @@ $ gridpin query france.bin "Boulangerie Poilâne, Paris" -k 1
 - Is the address point of the open data enough, without a door or a roof?
 - Can your data be as new as the last release, and can you run the software yourself?
 
-Four times yes: [try it](https://gridpin.dev/docs#get-started). A single no: the table above names where to look. Gaps inside the covered countries: [where GridPin works and where it does not](https://gridpin.dev/country-coverage-honest).
+Four times yes: [try it](https://gridpin.dev/from/github/docs#get-started). A single no: the table above names where to look. Gaps inside the covered countries: [where GridPin works and where it does not](https://gridpin.dev/from/github/country-coverage-honest).

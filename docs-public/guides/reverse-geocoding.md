@@ -1,6 +1,6 @@
 # Reverse geocoding: coordinates to a street address, offline
 
-This guide is also on the site: <https://gridpin.dev/reverse-geocoding>.
+This guide is also on the site: <https://gridpin.dev/from/github/reverse-geocoding>.
 
 Coordinates in, the nearest address out: street, house number, municipality and how far it is. Offline, from a local country file.
 
@@ -29,8 +29,8 @@ $ curl "http://127.0.0.1:8080/v1/reverse?lat=44.8176&lon=20.4569"
 {"results":[{"commune":"Stari Grad","confidence":0.9204126000404358,"distance_m":24.8,"housenumber":"3","lat":44.817444,"lon":20.4566759,"match_level":"PointAddress","match_status":"M","postcode":"","precision":"house","region":"Grad Beograd","score":0.0,"street":"Đure Jakšića","weak":false}]}
 ```
 
-The same server answers Nominatim's `/reverse`, so software that expects Nominatim works unchanged: [fleet trackers](https://gridpin.dev/fleet-tracking-geocoding), [photo libraries](https://gridpin.dev/immich-reverse-geocoding), [Home Assistant](https://gridpin.dev/home-assistant-addresses). There is no key and no rate limit, because the server is yours.
+The same server answers Nominatim's `/reverse`, so software that expects Nominatim works unchanged: [fleet trackers](https://gridpin.dev/from/github/fleet-tracking-geocoding), [photo libraries](https://gridpin.dev/from/github/immich-reverse-geocoding), [Home Assistant](https://gridpin.dev/from/github/home-assistant-addresses). There is no key and no rate limit, because the server is yours.
 
 ## Coverage
 
-Fifteen countries: Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Poland, Serbia, Spain and the United States. Outside them, a city-level library such as `reverse_geocoder` is the simpler choice.
+Sixteen countries: Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Poland, Portugal, Serbia, Spain and the United States. Outside them, a city-level library such as `reverse_geocoder` is the simpler choice.

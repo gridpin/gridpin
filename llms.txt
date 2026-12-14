@@ -2,7 +2,7 @@
 
 > Offline forward and reverse geocoder: one memory-mapped file ("sheet") per country, a Rust engine with a Python package, a CLI, a DuckDB extension and an MCP server for AI agents. Built from Overture Maps open data, Apache-2.0. No server, no API key, no rate limit; geocoding queries never leave the machine.
 
-Countries: Australia (au), Belgium (be), Brazil (br), Canada (ca), Czechia (cz), France (fr), Germany (de), Italy (it), Mexico (mx), Netherlands (nl), New Zealand (nz), Poland (pl), Serbia (rs), Spain (es), United States (us).
+Countries: Australia (au), Belgium (be), Brazil (br), Canada (ca), Czechia (cz), France (fr), Germany (de), Italy (it), Mexico (mx), Netherlands (nl), New Zealand (nz), Poland (pl), Portugal (pt), Serbia (rs), Spain (es), United States (us).
 
 Fastest path:
 

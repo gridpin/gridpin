@@ -1,6 +1,6 @@
 # Offline geocoding in Python
 
-This guide is also on the site: <https://gridpin.dev/offline-geocoding-python>.
+This guide is also on the site: <https://gridpin.dev/from/github/offline-geocoding-python>.
 
 Address to coordinates and back, from a local file per country. No server, no API key, no rate limit.
 
@@ -11,7 +11,7 @@ $ pip install gridpin-mcp   # includes the engine
 $ gridpin-fetch fr         # France, 365 MB, verified download; prints the path
 ```
 
-Fifteen countries, from 29 MB (New Zealand) to 1.45 GB (the United States): `gridpin-fetch --list` shows them all with their codes.
+Sixteen countries, from 29 MB (New Zealand) to 1.45 GB (the United States): `gridpin-fetch --list` shows them all with their codes.
 
 ## Forward, reverse and batch
 
@@ -34,4 +34,4 @@ Every result carries `precision`: `house` is a door-level match, `street` and `c
 
 ## Compared with city-level libraries
 
-Packages such as `reverse_geocoder` return the nearest city from GeoNames, for the whole world. GridPin returns the street and house number, for fifteen countries: Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Poland, Serbia, Spain and the United States. If a city is enough, or you need another country, the city-level packages are the right tool.
+Packages such as `reverse_geocoder` return the nearest city from GeoNames, for the whole world. GridPin returns the street and house number, for sixteen countries: Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Poland, Portugal, Serbia, Spain and the United States. If a city is enough, or you need another country, the city-level packages are the right tool.

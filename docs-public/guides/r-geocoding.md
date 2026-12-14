@@ -1,6 +1,6 @@
 # Offline geocoding in R
 
-This guide is also on the site: <https://gridpin.dev/r-geocoding>.
+This guide is also on the site: <https://gridpin.dev/from/github/r-geocoding>.
 
 The R package <code>gridpin</code> geocodes a vector or data frame of addresses on your machine; the duckdb package with the GridPin extension does the same in one SQL query. No API key, no service, and no address leaves your computer.
 
@@ -29,15 +29,15 @@ The duckdb R package carries its own DuckDB with the same version number: `packa
 
 ```
 # once: the United States file, 1.45 GB, checked against the release checksum
-url  <- "https://dl.gridpin.dev/v0.12.0/usa.bin"
-dest <- file.path(tools::R_user_dir("gridpin", "cache"), "v0.12.0", "usa.bin")
+url  <- "https://dl.gridpin.dev/v0.13.0/usa.bin"
+dest <- file.path(tools::R_user_dir("gridpin", "cache"), "v0.13.0", "usa.bin")
 dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
 options(timeout = 3600)
 download.file(url, dest, mode = "wb")
 stopifnot(tools::sha256sum(dest) == "4f3422f4d95939aefbcf454ceebc9a8dd16f78f2a13c5e6660028ddfad712cc0")
 ```
 
-The file is the same one `gridpin-fetch us` downloads for Python. `tools::sha256sum` needs R 4.5 or newer; on older R use `digest::digest(dest, "sha256", file = TRUE)`. Other countries and file sizes: [countries](https://gridpin.dev/countries).
+The file is the same one `gridpin-fetch us` downloads for Python. `tools::sha256sum` needs R 4.5 or newer; on older R use `digest::digest(dest, "sha256", file = TRUE)`. Other countries and file sizes: [countries](https://gridpin.dev/from/github/countries).
 
 ## Geocode a data frame
 
@@ -78,4 +78,4 @@ An address that is not found stays in the table with missing coordinates, not a 
 pts <- sf::st_as_sf(res, coords = c("lon", "lat"), crs = 4326, na.fail = FALSE)
 ```
 
-Rows without coordinates become empty points. Reverse geocoding works the same way with `gridpin_reverse(lat, lon)`; see [geocode inside DuckDB](https://gridpin.dev/duckdb-geocoding).
+Rows without coordinates become empty points. Reverse geocoding works the same way with `gridpin_reverse(lat, lon)`; see [geocode inside DuckDB](https://gridpin.dev/from/github/duckdb-geocoding).

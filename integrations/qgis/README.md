@@ -4,7 +4,7 @@ Offline geocoding in QGIS: turn an address field into points, or jump to an addr
 locator bar. Queries never leave your machine; the only network use is downloading a country
 sheet once from `dl.gridpin.dev`, checked against the signed release (size and SHA-256).
 
-Coverage is limited to the countries listed at https://gridpin.dev.
+Coverage is limited to the countries listed at https://gridpin.dev/from/qgis.
 
 ## Install
 
@@ -13,7 +13,7 @@ Coverage is limited to the countries listed at https://gridpin.dev.
 2. Processing Toolbox > GridPin > **Download country sheet**, pick the country.
 
 Without QPIP, install the engine into the QGIS Python yourself:
-`python3 -m pip install "gridpin>=0.7,<0.13"`.
+`python3 -m pip install "gridpin>=0.7,<0.14"`.
 
 ## Use
 
@@ -37,4 +37,4 @@ the official QGIS images against the Monaco smoke sheet (`make mc` first):
 ## License
 
 The plugin is GPL-2.0-or-later (`gridpin_geocoder/LICENSE`), as the QGIS plugin repository
-requires. The `gridpin` engine it calls is Apache-2.0. Sheet data: see https://gridpin.dev.
+requires. The `gridpin` engine it calls is Apache-2.0. Sheet data: see https://gridpin.dev/from/qgis.

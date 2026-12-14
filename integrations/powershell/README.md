@@ -14,7 +14,7 @@ Import-Csv customers.csv |
     Export-Csv geocoded.csv -NoTypeInformation -Encoding UTF8
 ```
 
-You need the [`gridpin` program](https://gridpin.dev/docs#install) on the `PATH` (or `-Program`) and a country file
+You need the [`gridpin` program](https://gridpin.dev/from/powershell/docs#install) on the `PATH` (or `-Program`) and a country file
 (`gridpin sheets fetch fr`). Every input keeps its columns and gets the `gp_*` columns of `gridpin batch`. Check
 `gp_precision` and `gp_weak` before you use a point: a house number that is not on the street can give a neighbouring
 house (`gp_precision` `near`) that is not flagged weak. A row the file cannot place has empty coordinates and `gp_match_status` `U`.

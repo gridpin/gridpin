@@ -42,6 +42,7 @@ from mx_states import GEONAMES_ADMIN1_TO_STATE, OVERTURE_STATE_TO_CODE
 from us_umbrella import attach_umbrella
 import be_best
 import cz_ruian
+import pt_bnm
 
 # Per-country upstream provider + license for Overture ADDRESSES. Verified against the
 # official Overture attribution page (docs.overturemaps.org/attribution/, 2026-07) — NOT a
@@ -113,6 +114,11 @@ ADDRESS_LICENSE = {
     "cz": {"provider": "Český úřad zeměměřický a katastrální (ČÚZK), RÚIAN address points, via Overture Maps and the "
                        "ČÚZK address file",
            "license": "CC BY 4.0 with the ČÚZK conditions for the provision of spatial data"},
+    # PT: Base Nacional de Moradas of INE (INSPIRE address feed, data of 2017), one dataset via OpenAddresses; parishes and
+    # municipalities from CAOP 2025 of DGT (prep/pt_bnm.py). Terms read at INE, SNIG and DGT on 2026-12-07: CC BY 4.0 each.
+    "pt": {"provider": "Instituto Nacional de Estatística, I.P. (INE), Base Nacional de Moradas, via OpenAddresses; "
+                       "administrative units: Direção-Geral do Território (DGT), CAOP 2025",
+           "license": "CC BY 4.0"},
 }
 S3 = f"s3://overturemaps-us-west-2/release/{RELEASE}/theme=addresses/type=*/*.parquet"
 
@@ -153,6 +159,9 @@ BE_DATASETS = ("be/bru/bosa-region-brussels-fr", "be/vlg/bosa-region-flanders-nl
 # CZ: the release pinned by the owner and the one ČÚZK dataset (3 022 663 rows, 2026-12-03).
 CZ_RELEASE = "2026-11-18.0"
 CZ_DATASETS = ("ČÚZK",)
+# PT: the release pinned by the owner and the one INE dataset (5 607 447 rows, 2026-12-07).
+PT_RELEASE = "2026-11-18.0"
+PT_DATASETS = ("pt/countrywide",)
 US_STATES = (
     "AK", "AL", "AR", "AZ", "CA", "CO", "CT", "DC", "DE", "FL", "GA", "HI", "IA", "ID", "IL", "IN",
     "KS", "KY", "LA", "MA", "MD", "ME", "MI", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NH", "NJ",
@@ -207,6 +216,8 @@ def release_for_country(cc: str) -> str:
         return BE_RELEASE
     if cc.lower() == "cz":
         return CZ_RELEASE
+    if cc.lower() == "pt":
+        return PT_RELEASE
     return DE_RELEASE if cc.lower() == "de" else RELEASE
 
 
@@ -232,6 +243,9 @@ BOUNDED_STORAGE = {
     # CZ holds 3.0 M Overture rows joined to the 3.0 M records of the ČÚZK file in tables (prep/cz_ruian.py): peak
     # 3.0 GB resident in the dry run of 2026-12-03; 3 GiB is the owner's cap for one DuckDB.
     "CZ": ("cz_build", 8, "3GiB"),
+    # PT holds 5.6 M Overture rows laid over the 3 259 parishes of CAOP in tables (prep/pt_bnm.py); 3 GiB is the owner's
+    # cap for one DuckDB.
+    "PT": ("pt_build", 10, "3GiB"),
 }
 
 
@@ -401,6 +415,22 @@ def address_manifest(cc: str, geonames: bool = False, release: str | None = None
                              f"file of {cz_ruian.RUIAN_DATE}; settlement names: GeoNames (CC BY 4.0)")
         result["metadata"] = {"id": cz_ruian.METADATA_ID, "url": cz_ruian.METADATA_URL,
                               "ruian_date": cz_ruian.RUIAN_DATE, "ruian_sha256": cz_ruian.RUIAN_SHA256}
+    if country == "pt":
+        # The duties read on 2026-12-07 (eval/work/pt_plan_20261207/evidence/licences/REPORT.md): INE's own source line
+        # with the licence, the mark of modification, the route, DGT for the administrative units, GeoNames.
+        result["attribution"] = (
+            f"Fonte: Instituto Nacional de Estatística, IP – Portugal (Base Nacional de Moradas, {pt_bnm.DATA_YEAR}), "
+            "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); dataset metadata "
+            f"{pt_bnm.METADATA_ID} (SNIG). Fonte: Direção-Geral do Território (DGT), CAOP {pt_bnm.CAOP_YEAR}, CC BY 4.0. "
+            "Modified by GridPin: normalized, filtered, re-keyed, abbreviations written out, parishes and municipalities "
+            "added from CAOP. "
+            f"Via Overture Maps / OpenAddresses, release {selected_release}; place reference (c) GeoNames (CC BY 4.0)"
+        )
+        result["sources"] = (f"Overture Maps addresses via OpenAddresses (pt/countrywide, build {pt_bnm.OA_JOB}); upstream: "
+                             f"{ADDRESS_LICENSE['pt']['provider']} ({ADDRESS_LICENSE['pt']['license']}); CAOP "
+                             f"{pt_bnm.CAOP_YEAR} parishes; place reference: GeoNames (CC BY 4.0)")
+        result["metadata"] = {"id": pt_bnm.METADATA_ID, "data_year": pt_bnm.DATA_YEAR, "oa_job": pt_bnm.OA_JOB,
+                              "caop_year": pt_bnm.CAOP_YEAR, "caop_sha256": pt_bnm.CAOP_SHA256}
     if country == "nz":
         # The statement LINZ asks for adapted data, word for word from linz.govt.nz "Attributing LINZ data" (read
         # 2026-11-17), the CC BY 4.0 mark of modification, and the Overture route. GeoNames feeds the rule pack's place table.
@@ -587,6 +617,9 @@ def select_src_sql(cc: str, s3: str) -> str:
     if cc == "CZ":
         # The rows come from the tables prep/cz_ruian.py builds before this query (main): Overture joined to ČÚZK.
         return cz_ruian.select_sql()
+    if cc == "PT":
+        # The rows come from the tables prep/pt_bnm.py builds before this query (main): Overture laid over CAOP.
+        return pt_bnm.select_sql()
     if cc == "DE":
         city = "coalesce(address_levels[2].value, '')"
         province = "coalesce(address_levels[1].value, '')"
@@ -829,6 +862,10 @@ TITLE = ("CASE WHEN {col} = upper({col}) AND len({col}) > 3 THEN "
 # the engine reads a written "00-950" the same way through postal_digits 5 / postal_split 2).
 POSTAL_DIGITS_SQL = {"CA": "CAST(NULL AS VARCHAR)",
                      "PL": "CASE WHEN regexp_full_match(postcode_raw, '[0-9]{2}-[0-9]{3}') "
+                           "THEN replace(postcode_raw, '-', '') ELSE regexp_extract(postcode_raw, '[0-9]+') END",
+                     # CP7 "4750-123": the seven digits ("4750123"); the engine reads a written "4750-123" through
+                     # postal_digits 7 / postal_split 4 of the rule pack.
+                     "PT": "CASE WHEN regexp_full_match(postcode_raw, '[0-9]{4}-[0-9]{3}') "
                            "THEN replace(postcode_raw, '-', '') ELSE regexp_extract(postcode_raw, '[0-9]+') END"}
 
 
@@ -836,7 +873,10 @@ POSTAL_DIGITS_SQL = {"CA": "CAST(NULL AS VARCHAR)",
 # and of Wrocław "ul. Bierutowska" (122 828 and 72 586 keys), every other town without it; a query loses its "ul." to the
 # type rules and then reached those houses only by a fuzzy match, or not at all (Poland E3.6, 14.11.2026: "Bednarska
 # 23, Warszawa"). The displayed name keeps the word.
-NOM_VOIE_KEY_SQL = {"PL": "regexp_replace({norm}, '^(ulica|ul) ', '')"}
+NOM_VOIE_KEY_SQL = {"PL": "regexp_replace({norm}, '^(ulica|ul) ', '')",
+                    # Portugal: the key is a column of its own (prep/pt_bnm.py): the type written out and, in the layouts
+                    # a and b, the particles out; the displayed name keeps them ("Rua das Flores" -> "rua flores").
+                    "PT": NORM.format(col="voie_key")}
 
 
 def base_sql(source: str = "src", cc: str | None = None) -> str:
@@ -928,6 +968,16 @@ def stream_canon(con, cc: str, insee_order: str, prov_alias: str,
     kept = con.execute("SELECT count(*) FROM canon").fetchone()[0]
     if kept != expected:
         raise SystemExit(f"STOP: {cc} canon wrote {kept} rows, key pass counted {expected}")
+    return kept
+
+
+def table_canon(con, cc: str, insee_order: str, prov_alias: str, out_parquet: pathlib.Path) -> int:
+    """The canon of a country held in tables (src): one query, then the Parquet. cc carries the country's own street key
+    and postcode (NOM_VOIE_KEY_SQL, POSTAL_DIGITS_SQL); without it Portugal's key was built from the displayed name and
+    its CP7 cut to four digits (E1.7, 08.12.2026)."""
+    con.execute("CREATE TABLE canon AS " + canon_sql(insee_order, prov_alias, cc=cc))
+    kept = con.execute("SELECT count(*) FROM canon").fetchone()[0]
+    con.execute(f"COPY canon TO '{out_parquet}' (FORMAT parquet, COMPRESSION zstd)")
     return kept
 
 
@@ -1029,6 +1079,9 @@ def main(argv: list[str] | None = None) -> None:
     if cc == "CZ":
         cz_ruian.check_ruian()
         cz_ruian.prepare(con, s3, CZ_DATASETS, CODE / "data" / BOUNDED_STORAGE["CZ"][0])
+    if cc == "PT":
+        pt_bnm.check_caop()
+        pt_bnm.prepare(con, s3, PT_DATASETS, CODE / "data" / BOUNDED_STORAGE["PT"][0])
     try:
         if cc in STREAMED:
             # A view, not a table: both passes stream from S3 instead of holding the rows.
@@ -1137,6 +1190,9 @@ def main(argv: list[str] | None = None) -> None:
     if cc == "CZ" and cz_ruian.layout() != "m":
         # "ob<code>|<other names>": the other names of the municipality are its second names (prep/cz_ruian.py).
         prov_alias = NORM.format(col="provincia")
+    if cc == "PT" and pt_bnm.layout() != "k":
+        # "pt<code>|<second names>": the municipalities, parishes and island of the locality (prep/pt_bnm.py).
+        prov_alias = NORM.format(col="provincia")
     # For Italy the commune key also includes a 0.5-deg geo cell, and the ORIGINAL justification
     # for it — "the Overture province is almost always empty for IT" — is FALSE. Measured against
     # the source on 2026-07-29 (release 2026-06-17.0): every one of the 25 898 743 Italian address
@@ -1165,9 +1221,7 @@ def main(argv: list[str] | None = None) -> None:
         # straight to Parquet. Same codes as the window form (tools/test_br_overture.py).
         kept = stream_canon(con, cc, insee_order, prov_alias, out_parquet, source=source)
     else:
-        con.execute("CREATE TABLE canon AS " + canon_sql(insee_order, prov_alias))
-        kept = con.execute("SELECT count(*) FROM canon").fetchone()[0]
-        con.execute(f"COPY canon TO '{out_parquet}' (FORMAT parquet, COMPRESSION zstd)")
+        kept = table_canon(con, cc, insee_order, prov_alias, out_parquet)
     duplicates = merge_exact_duplicates(con, out_parquet) if cc in EXACT_DUPLICATE_MERGE else None
 
     metrics = {
@@ -1191,6 +1245,12 @@ def main(argv: list[str] | None = None) -> None:
         metrics.update(cz)
         metrics["rows_src"] = cz["rows_overture"]
         metrics["rows_dropped"] = cz["rows_overture"] - cz["houses"]
+    if cc == "PT":
+        pt = pt_bnm.stats(con)
+        # rows of the sheet include the street rows and the extra keys; the address count is the addresses kept
+        metrics.update(pt)
+        metrics["rows_src"] = pt["rows_overture"]
+        metrics["rows_dropped"] = pt["rows_overture"] - pt["addresses"]
     if umbrella_stats is not None:
         metrics.update(umbrella_stats)  # rows_nocity_src, umbrella_filled, umbrella_cross_state
     if cc == "PL":

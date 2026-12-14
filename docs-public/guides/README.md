@@ -1,6 +1,6 @@
 # GridPin guides
 
-Offline geocoding and reverse geocoding from one local file per country, with no API key. These are the task guides of [gridpin.dev](https://gridpin.dev/guides) as Markdown; the site has the full set.
+Offline geocoding and reverse geocoding from one local file per country, with no API key. These are the task guides of [gridpin.dev](https://gridpin.dev/from/github/guides) as Markdown; the site has the full set.
 
 ## A list of addresses
 

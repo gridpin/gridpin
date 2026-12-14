@@ -3,9 +3,10 @@
 [![PyPI](https://img.shields.io/pypi/v/gridpin)](https://pypi.org/project/gridpin/)
 [![crates.io](https://img.shields.io/crates/v/gridpin)](https://crates.io/crates/gridpin)
 [![npm](https://img.shields.io/npm/v/gridpin)](https://www.npmjs.com/package/gridpin)
+[![conda-forge](https://img.shields.io/conda/vn/conda-forge/gridpin)](https://anaconda.org/conda-forge/gridpin)
 [![DuckDB community extension](https://img.shields.io/badge/DuckDB-community%20extension-fff000)](https://duckdb.org/community_extensions/extensions/gridpin_ext)
 [![QGIS plugin](https://img.shields.io/badge/QGIS-plugin-589632)](https://plugins.qgis.org/plugins/gridpin_geocoder/)
-[![MCP server](https://img.shields.io/badge/MCP-server-blue)](https://gridpin.dev/mcp-geocoding)
+[![MCP server](https://img.shields.io/badge/MCP-server-blue)](https://gridpin.dev/from/github/mcp-geocoding)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23610378.svg)](https://doi.org/10.5281/zenodo.23610378)
 [![CI](https://github.com/gridpin/gridpin/actions/workflows/ci.yml/badge.svg)](https://github.com/gridpin/gridpin/actions/workflows/ci.yml)
@@ -15,7 +16,7 @@
 
 **A free, open-source geocoder you run yourself — an offline alternative to a geocoding API. A country in a file, forward and reverse.**
 
-In place of a hosted service: [a free geocoding API on your own machine](https://gridpin.dev/free-geocoding-api) · [address validation](https://gridpin.dev/address-validation) · [batch geocoding of a CSV or Excel list](https://gridpin.dev/geocode-csv) · [geocoding in QGIS without a web service](https://gridpin.dev/qgis-geocoding). New to the subject: [what geocoding is](https://gridpin.dev/what-is-geocoding).
+In place of a hosted service: [a free geocoding API on your own machine](https://gridpin.dev/from/github/free-geocoding-api) · [address validation](https://gridpin.dev/from/github/address-validation) · [batch geocoding of a CSV or Excel list](https://gridpin.dev/from/github/geocode-csv) · [geocoding in QGIS without a web service](https://gridpin.dev/from/github/qgis-geocoding). New to the subject: [what geocoding is](https://gridpin.dev/from/github/what-is-geocoding).
 
 ![GridPin demo: typo-tolerant forward and reverse geocoding in the terminal](docs-public/demo.gif)
 
@@ -37,7 +38,7 @@ g.geocode("1 rue de la Paix, Paris", 1)
 No install: [try it in Colab](https://colab.research.google.com/github/gridpin/gridpin/blob/main/examples/colab_quickstart.ipynb)
 — the Serbia sheet, forward, reverse and batch geocoding in five minutes.
 
-Countries: `us` `ca` `de` `fr` `it` `es` `au` `mx` `nl` `pl` `br` `rs` `nz` `be` `cz` (`gridpin-fetch --list`). For AI agents there is an
+Countries: `us` `ca` `de` `fr` `it` `es` `au` `mx` `nl` `pl` `br` `rs` `nz` `be` `cz` `pt` (`gridpin-fetch --list`). For AI agents there is an
 MCP server — `claude mcp add gridpin -- uvx gridpin-mcp`, details in [mcp/README.md](mcp/README.md).
 To ask an assistant about this repository itself, point it at `https://gitmcp.io/gridpin/gridpin` (MCP) or
 [DeepWiki](https://deepwiki.com/gridpin/gridpin).
@@ -50,36 +51,36 @@ Task guides you can read here, as Markdown: [docs-public/guides](docs-public/gui
 In your language: [Español](README.es.md) · [Português](README.pt.md) · [Deutsch](README.de.md) (machine translations of the quick start).
 
 **Ways to use it** — one engine and the same country files behind each:
-[CLI](https://gridpin.dev/docs#get-started) ·
-[spreadsheets (CSV)](https://gridpin.dev/geocode-csv) ·
-[local Nominatim-compatible server](https://gridpin.dev/geocoding-server) ·
-[Docker](https://gridpin.dev/docker-geocoding) ·
-[Python](https://gridpin.dev/offline-geocoding-python) ·
-[GeoPandas](https://gridpin.dev/geopandas-geocoding) ·
-[R](https://gridpin.dev/r-geocoding) ·
-[Node.js](https://gridpin.dev/docs#node) ·
-[Flutter (Android, iOS)](https://gridpin.dev/flutter-geocoding) ·
-[DuckDB](https://gridpin.dev/duckdb-geocoding) ·
-[QGIS](https://gridpin.dev/docs#qgis) ·
-[AI agents (MCP)](https://gridpin.dev/mcp-geocoding) ·
-[LangChain](https://gridpin.dev/docs#langchain) ·
-[SQLite and Datasette](https://gridpin.dev/sqlite-datasette-geocoding) ·
-[polars](https://gridpin.dev/polars-geocoding) ·
-[ClickHouse](https://gridpin.dev/docs#clickhouse) ·
-[dbt](https://gridpin.dev/docs#dbt) ·
-[NocoDB, Baserow and Grist](https://gridpin.dev/docs#tables) ·
-[Google Sheets](https://gridpin.dev/docs#google-sheets) ·
-[Benthos and Redpanda Connect](https://gridpin.dev/docs#streams) ·
-[address suggestions in a web form](https://gridpin.dev/docs#suggest) ·
-[WebAssembly](https://gridpin.dev/docs#wasm) ·
-[Home Assistant](https://gridpin.dev/docs#home-assistant) ·
-[Obsidian](https://gridpin.dev/obsidian-geocode-notes) ·
-[Node-RED](https://gridpin.dev/node-red-geocoding) ·
-[photo captions](https://gridpin.dev/photo-captions-offline) ·
-[Rust](https://gridpin.dev/docs#rust).
-The whole list with what each one needs: [documentation](https://gridpin.dev/docs#ways).
+[CLI](https://gridpin.dev/from/github/docs#get-started) ·
+[spreadsheets (CSV)](https://gridpin.dev/from/github/geocode-csv) ·
+[local Nominatim-compatible server](https://gridpin.dev/from/github/geocoding-server) ·
+[Docker](https://gridpin.dev/from/github/docker-geocoding) ·
+[Python](https://gridpin.dev/from/github/offline-geocoding-python) ·
+[GeoPandas](https://gridpin.dev/from/github/geopandas-geocoding) ·
+[R](https://gridpin.dev/from/github/r-geocoding) ·
+[Node.js](https://gridpin.dev/from/github/docs#node) ·
+[Flutter (Android, iOS)](https://gridpin.dev/from/github/flutter-geocoding) ·
+[DuckDB](https://gridpin.dev/from/github/duckdb-geocoding) ·
+[QGIS](https://gridpin.dev/from/github/docs#qgis) ·
+[AI agents (MCP)](https://gridpin.dev/from/github/mcp-geocoding) ·
+[LangChain](https://gridpin.dev/from/github/docs#langchain) ·
+[SQLite and Datasette](https://gridpin.dev/from/github/sqlite-datasette-geocoding) ·
+[polars](https://gridpin.dev/from/github/polars-geocoding) ·
+[ClickHouse](https://gridpin.dev/from/github/docs#clickhouse) ·
+[dbt](https://gridpin.dev/from/github/docs#dbt) ·
+[NocoDB, Baserow and Grist](https://gridpin.dev/from/github/docs#tables) ·
+[Google Sheets](https://gridpin.dev/from/github/docs#google-sheets) ·
+[Benthos and Redpanda Connect](https://gridpin.dev/from/github/docs#streams) ·
+[address suggestions in a web form](https://gridpin.dev/from/github/docs#suggest) ·
+[WebAssembly](https://gridpin.dev/from/github/docs#wasm) ·
+[Home Assistant](https://gridpin.dev/from/github/docs#home-assistant) ·
+[Obsidian](https://gridpin.dev/from/github/obsidian-geocode-notes) ·
+[Node-RED](https://gridpin.dev/from/github/node-red-geocoding) ·
+[photo captions](https://gridpin.dev/from/github/photo-captions-offline) ·
+[Rust](https://gridpin.dev/from/github/docs#rust).
+The whole list with what each one needs: [documentation](https://gridpin.dev/from/github/docs#ways).
 
-[GridPin](https://gridpin.dev) is a free, open-source offline geocoder you run yourself, in place of a geocoding API: a country in a data file, memory-mapped and ready in milliseconds, with no server, no database import, and no network. It resolves addresses to coordinates (forward) and coordinates to the nearest indexed address (reverse — approximate: streets are indexed by centroid, so each result carries its `distance_m`). On a single arm64 laptop core, measured on the France sheet: exact address lookups run at ~3,000/s, reverse geocoding at ~1,800/s, and typo-tolerant fuzzy matching much slower — tens of milliseconds per query, so batch it across cores when you feed it messy input. The engine and every query run fully offline — not a byte of what you geocode leaves your machine; the only network step is you downloading a sheet yourself, and a downloaded sheet carries no query data. Because you compute results locally from openly licensed data, you may store them forever, which hosted geocoding APIs typically forbid. If you have considered self-hosting Nominatim (a beefy server, days of import) or an on-prem geocoder license, the alternative here is: download one file, open it on any laptop.
+[GridPin](https://gridpin.dev/from/github) is a free, open-source offline geocoder you run yourself, in place of a geocoding API: a country in a data file, memory-mapped and ready in milliseconds, with no server, no database import, and no network. It resolves addresses to coordinates (forward) and coordinates to the nearest indexed address (reverse — approximate: streets are indexed by centroid, so each result carries its `distance_m`). On a single arm64 laptop core, measured on the France sheet: exact address lookups run at ~3,000/s, reverse geocoding at ~1,800/s, and typo-tolerant fuzzy matching much slower — tens of milliseconds per query, so batch it across cores when you feed it messy input. The engine and every query run fully offline — not a byte of what you geocode leaves your machine; the only network step is you downloading a sheet yourself, and a downloaded sheet carries no query data. Because you compute results locally from openly licensed data, you may store them forever, which hosted geocoding APIs typically forbid. If you have considered self-hosting Nominatim (a beefy server, days of import) or an on-prem geocoder license, the alternative here is: download one file, open it on any laptop.
 
 ## Install
 
@@ -181,9 +182,9 @@ $ gridpin join orders.csv zones.geojson -o out.csv
 ```
 
 Every answer carries `match_level` (Esri's scale: `PointAddress`, `StreetAddress`, `StreetName`, `Locality`, ...) and `match_status`
-(`M`, `T`, `U`) beside `precision` and `weak`. Details: [the sheet as a table](https://gridpin.dev/docs#sheet-table),
-[your own data](https://gridpin.dev/docs#own-data), [moving off the Google Geocoding API](https://gridpin.dev/migrate-from-google-geocoding),
-[Spark and Databricks](https://gridpin.dev/spark-geocoding). New commands and fields are in 0.9.0 and later.
+(`M`, `T`, `U`) beside `precision` and `weak`. Details: [the sheet as a table](https://gridpin.dev/from/github/docs#sheet-table),
+[your own data](https://gridpin.dev/from/github/docs#own-data), [moving off the Google Geocoding API](https://gridpin.dev/from/github/migrate-from-google-geocoding),
+[Spark and Databricks](https://gridpin.dev/from/github/spark-geocoding). New commands and fields are in 0.9.0 and later.
 
 ### Python
 
@@ -287,7 +288,7 @@ Sizes are for v7 builds (August 2026; Germany repacked 2026-09-10; Spain added 2
 The matching `SHA256SUMS` manifest (covering the
 engine binary and every sheet) is on the [GitHub release](https://github.com/gridpin/gridpin/releases).
 Subscribers fetch fresh monthly builds from a keyed URL instead — see
-[gridpin.dev/docs](https://gridpin.dev/docs).
+[gridpin.dev/docs](https://gridpin.dev/from/github/docs).
 
 ## Quality
 
@@ -315,6 +316,8 @@ independent reference coordinate (empty answers count as misses):
 | New Zealand · polling places (as recorded) | 1,000 | **88.8%** | 70.2% | 25.6% |
 | Poland · distorted addresses | 3,104 | **44.3%** | 37.0% | 14.7% |
 | Poland · base-station sites (as recorded) | 1,000 | **67.5%** | 44.7% | 31.0% |
+| Portugal · distorted addresses | 2,000 | **43.6%** | 27.9% | 15.2% |
+| Portugal · fuel stations, chargers and parcel lockers (as recorded) | 1,000 | **38.2%** | 36.3% | 25.4% |
 | Spain · distorted addresses | 1,590 | **34.1%** | 29.6% | 20.8% |
 | United States · distorted addresses | 3,655 | **37.7%** | 28.5% | 24.3% |
 | United States · historic-places register (as recorded) | 1,000 | **67.3%** | 38.9% | 52.3% |
@@ -326,7 +329,7 @@ German addresses GridPin and Photon are level (p=0.6691367 — not proof of pari
 where GridPin leads or is level; on the other Spanish sets Photon leads, and on clean Brazilian
 addresses Photon leads too; on clean Canadian addresses Photon leads (59.1% vs 57.6%; Nominatim 57.2%); on clean Mexican addresses GridPin leads (29.4% vs Photon 15.9%, Nominatim 10.1%). Counts, paired tests and data fingerprints for every set are in
 [docs-public/BENCHMARK.md](docs-public/BENCHMARK.md); the summary lives on the
-[test bench page](https://gridpin.dev/bench).
+[test bench page](https://gridpin.dev/from/github/bench).
 
 **Compatibility.** GridPin answers in the Photon API format, forward and reverse (the reverse
 endpoint is implemented since 2026-08-06). On the external geocoder-tester suite — a compatibility
@@ -344,10 +347,10 @@ sheet from an OSM extract and runs live queries against it.
 
 Each of these has a worked example in the docs, run against a published release:
 
-- [GeoPandas](https://gridpin.dev/geopandas-geocoding) — `geopandas.tools.geocode` and `reverse_geocode` take `gridpin.geopy.GridPin` as the provider (`pip install "gridpin[geopy]"`).
+- [GeoPandas](https://gridpin.dev/from/github/geopandas-geocoding) — `geopandas.tools.geocode` and `reverse_geocode` take `gridpin.geopy.GridPin` as the provider (`pip install "gridpin[geopy]"`).
 - [geopy](https://github.com/geopy/geopy) — `GridPin` is a geopy-style geocoder: `geocode`, `reverse`, `Location` results.
-- [DuckDB](https://gridpin.dev/duckdb-geocoding) — the `gridpin_ext` extension: geocoding inside a SQL query.
-- [QGIS](https://gridpin.dev/qgis-geocoding) — a plugin that geocodes a layer without a web service.
+- [DuckDB](https://gridpin.dev/from/github/duckdb-geocoding) — the `gridpin_ext` extension: geocoding inside a SQL query.
+- [QGIS](https://gridpin.dev/from/github/qgis-geocoding) — a plugin that geocodes a layer without a web service.
 
 ## How it works
 
@@ -439,6 +442,7 @@ The engine is Apache-2.0. Each sheet carries the license of its source data:
 - **Netherlands** — Nationaal Georegister (BAG) via Overture, under [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/).
 - **New Zealand** — "Contains data sourced from the LINZ Data Service licensed for reuse under CC BY 4.0." Toitū Te Whenua Land Information New Zealand (LINZ), NZ Addresses, via Overture/OpenAddresses, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Adapted by GridPin (normalized, filtered and re-keyed); place reference from GeoNames (CC BY 4.0).
 - **Poland** — "Source: Państwowy Rejestr Granic (PRG), address points, Główny Urząd Geodezji i Kartografii (GUGiK), geoportal.gov.pl." Adapted by GridPin. No licence is issued for this data and it is free to use; the law requires naming the source ([Prawo geodezyjne i kartograficzne](https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU19890300163), art. 40c(3)). Known houses are derived from Overture places (CDLA-Permissive-2.0, Apache-2.0, CC0-1.0).
+- **Portugal** — Fonte: Instituto Nacional de Estatística, IP – Portugal (Base Nacional de Moradas, 2017), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), via OpenAddresses and Overture. Parishes and municipalities: Fonte: Direção-Geral do Território (DGT), CAOP 2025, CC BY 4.0. Adapted by GridPin (normalized, filtered, re-keyed, abbreviations written out, parishes and municipalities added from CAOP); place names from GeoNames (CC BY 4.0). The address data are the residential addresses of 2017.
 - **Serbia** — RGZ address register ([data.gov.rs](https://data.gov.rs/sr/datasets/adresni-registar/)) via Overture release 2026-06-17.0, under the [Serbian licence for open data](https://data.gov.rs/sr/terms/); settlement-name aliases from GeoNames (CC BY 4.0).
 - **Spain** — "Obra derivada de CartoCiudad CC-BY 4.0 scne.es" (Instituto Geográfico Nacional / CNIG) via Overture/OpenAddresses, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); address normalization applied.
 - **United States** — National Address Database (USDOT) and 19 state and county open datasets via Overture/OpenAddresses, each under its own permissive licence (U.S. Government work, CC0, PDDL, CC BY 4.0, open-data terms — listed per source in the sheet manifest); address ranges from U.S. Census Bureau TIGER/Line 2025 (U.S. Government work); postal codes from GeoNames (CC BY 4.0).
@@ -451,6 +455,21 @@ All of these licenses let you **store geocoding results indefinitely**. This is 
 This also matters for GDPR: the addresses you geocode are often customer data, and with GridPin they never leave your infrastructure.
 
 ## Status & roadmap
+
+**v0.13.0: Portugal, and a Bing Maps compatible route. Client update required.**
+
+- **Portugal** — `portugal.bin`, 70 MB, 3.19M addresses from Overture / INE (addresses of 2017). Residential addresses of 2017; the seven-digit postcode answers its streets.
+- `pt_poi.bin` — the places of Portugal (Overture places), asked when the address answer is weak (`--poi`).
+- **Server:**
+  - `gridpin serve` answers the Bing Maps Locations format (`/REST/v1/Locations`): a client written for Bing Maps points at the server and keeps its code.
+  - The Nominatim dialect keeps `place_id` within a signed 32-bit integer: GeoPulse and other clients with an `int` field read the answers.
+- **Engine and output:**
+  - Portugal: the rules of the sheet — the seven-digit postcode («1100-048», with a space or without the dash), floor and side after the number, «nº», an institution before the street and «Portugal» at the end read away.
+  - Portugal: a line with a postcode and no house number answers its street under that postcode.
+  - United States: a city repeated after the street («…RD CHARLOTTE NC, CHARLOTTE, NC») and a street of the neighbouring town taken from address ranges no longer move the answer kilometres away.
+- **Integrations:**
+  - The crate on docs.rs carries guides: quick start, common tasks, answers, country files.
+- The other address sheets are byte for byte those of v0.12.0.
 
 **v0.12.0: Czechia, and GridPin inside Flutter apps. Client update required.**
 
@@ -557,7 +576,7 @@ Distribution:
 - **Snapshot, $199 one-time** — *this month's* fresh build of all available countries (the same sheets subscribers get), without a subscription. No updates afterwards. It costs more than one month of Pro on purpose: it is the no-subscription option — one payment, no card on file, nothing to cancel. If a subscription works for you, a month of Pro is cheaper.
 - **OEM / embedding** — from $1,500/yr.
 
-Starter, Pro and Snapshot can be bought in USDC: see [pricing](https://gridpin.dev/#pricing) and [how buying works](https://gridpin.dev/docs#paid).
+Starter, Pro and Snapshot can be bought in USDC: see [pricing](https://gridpin.dev/from/github#pricing) and [how buying works](https://gridpin.dev/from/github/docs#paid).
 
 ## License
 

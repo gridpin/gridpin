@@ -33,10 +33,10 @@ verdadero cuando conviene comprobar la respuesta antes de usarla.
 
 ## Más
 
-- Servidor local compatible con Nominatim: [gridpin serve](https://gridpin.dev/geocoding-server)
-- Archivos CSV: [geocodificar una hoja de cálculo sin clave de API](https://gridpin.dev/geocode-csv)
-- Esta página de España: <https://gridpin.dev/geocoding-spain>; la lista de países: <https://gridpin.dev/countries>
-- Documentación completa (en inglés): <https://gridpin.dev/docs>
+- Servidor local compatible con Nominatim: [gridpin serve](https://gridpin.dev/from/github/geocoding-server)
+- Archivos CSV: [geocodificar una hoja de cálculo sin clave de API](https://gridpin.dev/from/github/geocode-csv)
+- Esta página de España: <https://gridpin.dev/from/github/geocoding-spain>; la lista de países: <https://gridpin.dev/from/github/countries>
+- Documentación completa (en inglés): <https://gridpin.dev/from/github/docs>
 
 Otros idiomas: [Português](README.pt.md) · [Deutsch](README.de.md) · [English](README.md)
 

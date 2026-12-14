@@ -35,7 +35,7 @@ It checks the address against the country's address data. Some things it does no
 - **Recent addresses.** A house built after the data was published is not there.
 
 Which countries have a file, and what each covers, is on the
-[GridPin countries page](https://gridpin.dev/docs#sheets).
+[GridPin countries page](https://gridpin.dev/from/address-check/docs#sheets).
 
 A line without a town or postcode is never `yes`. "8 rue de Rivoli" exists in Paris, but a street of the same name may
 exist in another town too, and the line does not say which one is meant.

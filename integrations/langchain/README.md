@@ -1,11 +1,11 @@
 # langchain-gridpin — offline geocoding tools for LangChain
 
 LangChain tools that turn addresses into coordinates and coordinates into addresses with
-[GridPin](https://gridpin.dev): one memory-mapped file per country ("sheet"), read on your
+[GridPin](https://gridpin.dev/from/langchain): one memory-mapped file per country ("sheet"), read on your
 machine. No API key, no rate limit, and no query leaves the machine. The only network step is
 downloading a sheet once, verified against the signed GridPin release.
 
-Covered countries and sheet sizes: [gridpin.dev](https://gridpin.dev).
+Covered countries and sheet sizes: [gridpin.dev](https://gridpin.dev/from/langchain).
 
 ## Install
 
@@ -74,8 +74,8 @@ or `city` precision as approximate.
 
 ## Links
 
-- GridPin: [gridpin.dev](https://gridpin.dev), [documentation](https://gridpin.dev/docs),
-  [benchmark](https://gridpin.dev/bench)
+- GridPin: [gridpin.dev](https://gridpin.dev/from/langchain), [documentation](https://gridpin.dev/from/langchain/docs),
+  [benchmark](https://gridpin.dev/from/langchain/bench)
 - Source: [github.com/gridpin/gridpin](https://github.com/gridpin/gridpin) (this package lives in
   `integrations/langchain/`)
 - MCP server for other agent frameworks: [gridpin-mcp](https://pypi.org/project/gridpin-mcp/)

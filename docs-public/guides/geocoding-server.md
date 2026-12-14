@@ -1,6 +1,6 @@
 # A local geocoding server
 
-This guide is also on the site: <https://gridpin.dev/geocoding-server>.
+This guide is also on the site: <https://gridpin.dev/from/github/geocoding-server>.
 
 One command turns a country file into an HTTP geocoder on your machine: its own JSON API and the Nominatim paths that existing clients already call. No database, no import, and no address leaves the machine.
 
@@ -13,7 +13,7 @@ listening on http://127.0.0.1:8080
 ready: sheet read and fallback tables built in 3.6 s
 ```
 
-`gridpin` is the command-line program from the [release archive](https://gridpin.dev/docs#install) (0.7.0 or newer); `gridpin-fetch` comes with `pip install gridpin-mcp` and prints the path of the checked file. The server listens on `127.0.0.1` unless you pass `--host`; `--port 0` picks a free port and prints it on the first line. `GET /health` names the sheet and says `ok` once the start-up tables are built: a few seconds when the file is in the disk cache, up to about 20 seconds for the United States file on a cold start.
+`gridpin` is the command-line program from the [release archive](https://gridpin.dev/from/github/docs#install) (0.7.0 or newer); `gridpin-fetch` comes with `pip install gridpin-mcp` and prints the path of the checked file. The server listens on `127.0.0.1` unless you pass `--host`; `--port 0` picks a free port and prints it on the first line. `GET /health` names the sheet and says `ok` once the start-up tables are built: a few seconds when the file is in the disk cache, up to about 20 seconds for the United States file on a cold start.
 
 ## Its own API
 
@@ -59,7 +59,7 @@ geopy.geocoders.options.default_scheme = "http"     # for code that builds the g
 g = Nominatim(user_agent="my-app", domain="127.0.0.1:8080", scheme="http")   # or here
 ```
 
-A program you cannot change needs a TLS proxy in front. For one machine, a self-signed certificate and this file are enough; for a server on the internet take [the setup with Caddy](https://gridpin.dev/geocoding-server-internet):
+A program you cannot change needs a TLS proxy in front. For one machine, a self-signed certificate and this file are enough; for a server on the internet take [the setup with Caddy](https://gridpin.dev/from/github/geocoding-server-internet):
 
 ```
 $ openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout key.pem -out cert.pem \
@@ -92,7 +92,7 @@ Run `gridpin serve sheet.bin`, then `python https_front.py`, and point the clien
 
 ## A client that takes any answer
 
-A program that reads no confidence takes a neighbour's door for the house. Start the server with `--no-weak` (from 0.11.0) and a doubtful answer is “not found”: [a geocoder that says nothing instead of a wrong address](https://gridpin.dev/geocoder-without-wrong-answers).
+A program that reads no confidence takes a neighbour's door for the house. Start the server with `--no-weak` (from 0.11.0) and a doubtful answer is “not found”: [a geocoder that says nothing instead of a wrong address](https://gridpin.dev/from/github/geocoder-without-wrong-answers).
 
 ## What is not the same
 
@@ -101,4 +101,4 @@ A program that reads no confidence takes a neighbour's door for the house. Start
 - Several countries in one process take `--sheets`; a query is asked of the sheet its country names.
 - Addresses only: no search for shops or landmarks by name.
 
-In a container: [offline geocoding in Docker](https://gridpin.dev/docker-geocoding). All paths and fields: [documentation](https://gridpin.dev/docs#server).
+In a container: [offline geocoding in Docker](https://gridpin.dev/from/github/docker-geocoding). All paths and fields: [documentation](https://gridpin.dev/from/github/docs#server).

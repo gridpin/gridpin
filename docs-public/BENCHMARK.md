@@ -1,6 +1,6 @@
 # Public quality benchmark
 
-This file is the full version of the [benchmark on gridpin.dev](https://gridpin.dev/bench): the same
+This file is the full version of the [benchmark on gridpin.dev](https://gridpin.dev/from/github/bench): the same
 sets, with every count, the significance tests and the fingerprints of the data, so anyone can check the
 numbers.
 
@@ -596,7 +596,7 @@ independent truth, computed with `wikidata4_regress.py`. Postal points and picku
 
 | Artifact | SHA-256 |
 |---|---|
-| Measured GridPin binary | `e446990763f638155a58afeb9466eebd6809d0ca0a823f47ef888a061399fdee` |
+| Measured GridPin binary | `31b2fb15857fc52f44aaa0709e6045d4083d2c5b9a1d52fa8ee4785eea192c53` |
 | Sheet `be.bin`, measured | `5457fa289ee9d0918ba7786ca635db3123e0be2290d1f83aa35cdf57d3e7bab5` |
 | clean queries | `da7c233715e13f5c8e627c4d23f762cb5aefcc8696c2c419ea145318d1f97f65` |
 | clean truth | `2b4ca5e537fb3a1c1dfa49f5b4ef9412b63cf8bdfdce30d81ae78639d32930f7` |
@@ -650,7 +650,7 @@ independent truth, computed with `wikidata4_regress.py`. Charging stations: Mini
 
 | Artifact | SHA-256 |
 |---|---|
-| Measured GridPin binary | `e446990763f638155a58afeb9466eebd6809d0ca0a823f47ef888a061399fdee` |
+| Measured GridPin binary | `31b2fb15857fc52f44aaa0709e6045d4083d2c5b9a1d52fa8ee4785eea192c53` |
 | Sheet `cz.bin`, measured | `1c9cb0028a682ee8ea321a02ea71702d3ac4f25d5652b24dec90a367f5b5ae1c` |
 | clean queries | `d106cdcd682ebb62bada104a3e8c753d1fec29e44c5b6624bf69dd211059a2b0` |
 | clean truth | `417816125b126193cb1a99021a2e541e4f38d0aa9f480a160bd7f51fc8496c30` |
@@ -667,6 +667,61 @@ independent truth, computed with `wikidata4_regress.py`. Charging stations: Mini
 | recorded gridpin raw | `118038c16e336c209884547c21c0dd87e942835f64d3e22b8bf55270d7bc67c7` |
 | recorded nominatim raw | `2f3cf23dd49e7db246d84866c065b84d30d286f3efdd8d6f94e49c28f81d4707` |
 | recorded photon raw | `eb9593708fab232e3769e36747ac7b6b45aee011823c8cea7c35584093692a85` |
+
+</details>
+
+## Portugal · 2026-12-14 · 3 sets
+
+**What we tested.** Three sets with known coordinates: 2,000 clean addresses (874 courts, registries and notaries of the Ministry of Justice map, 758 citizen service desks as the state agency ARTE lists them, and 368 places from Wikidata), the same 2,000 with one mechanical distortion each, and 1,000 sites as their operators recorded them: 400 fuel stations of the DGEG list, 400 Mobi.E charging sites and 200 InPost parcel lockers. GridPin answered with the address file and its places layer (the --poi option). These sets are not observed human search traffic.
+
+**What it shows.** Distorted addresses: GridPin leads both (43.6% vs 27.9% and 15.2%), beyond chance. Sites as recorded: GridPin is level with Photon and ahead of Nominatim beyond chance (38.2% vs 36.3% and 25.4%). Clean addresses: GridPin leads both (47.2% vs 32.5% and 21.1%), beyond chance; on justice services 44.6% vs 27.9% and 18.6%, on citizen desks 56.5% vs 34.7% and 18.5%, on Wikidata places 34.5% vs 38.6% and 32.1% (Photon is higher there). The address data are the residential addresses of 2017, so a court or a fuel station often stands at a number the file does not hold, and the answer is the nearest house of the street. The point of a station or a charger is the pump or the parking space, so a right answer can stand beyond 150 m.
+
+| Set | Engine | N | Found | Empty | ≤50 m | ≤150 m | ≤1,000 m | ≤5,000 m |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| clean | gridpin | 2000 | 1770 | 230 | 528 | 945 | 1417 | 1526 |
+| clean | nominatim | 2000 | 880 | 1120 | 247 | 421 | 614 | 661 |
+| clean | photon | 2000 | 1258 | 742 | 395 | 649 | 978 | 1049 |
+| distorted | gridpin | 2000 | 1706 | 294 | 494 | 872 | 1302 | 1410 |
+| distorted | nominatim | 2000 | 645 | 1355 | 179 | 304 | 444 | 481 |
+| distorted | photon | 2000 | 1215 | 785 | 338 | 559 | 846 | 917 |
+| recorded | gridpin | 1000 | 839 | 161 | 211 | 382 | 694 | 792 |
+| recorded | nominatim | 1000 | 524 | 476 | 123 | 254 | 460 | 503 |
+| recorded | photon | 1000 | 686 | 314 | 172 | 363 | 623 | 666 |
+
+| Set | Comparator | GridPin only | Comparator only | Both | Neither | p | Reading |
+|---|---|---:|---:|---:|---:|---:|---|
+| clean | Nominatim | 647 | 123 | 298 | 932 | 1.19406e-86 | GridPin ahead |
+| clean | Photon | 496 | 200 | 449 | 855 | 6.62641e-30 | GridPin ahead |
+| distorted | Nominatim | 663 | 95 | 209 | 1,033 | 1.17487e-105 | GridPin ahead |
+| distorted | Photon | 508 | 195 | 364 | 933 | 4.85152e-33 | GridPin ahead |
+| recorded | Nominatim | 217 | 89 | 165 | 529 | 1.71505e-13 | GridPin ahead |
+| recorded | Photon | 165 | 146 | 217 | 472 | 0.307398 | no clear difference |
+
+Services: public Nominatim and public Photon; answers collected 2026-12-09 and retained. Top-1 great-circle distance to
+independent truth, computed with `wikidata4_regress.py`. Courts and registries: Ministry of Justice (DGPJ), map of justice services. Citizen desks: ARTE. Fuel stations: DGEG. Chargers: Mobi.E. Lockers: InPost. Only counts are published; the sets themselves are not.
+
+<details><summary>Data fingerprints (SHA-256)</summary>
+
+| Artifact | SHA-256 |
+|---|---|
+| Measured GridPin binary | `31b2fb15857fc52f44aaa0709e6045d4083d2c5b9a1d52fa8ee4785eea192c53` |
+| Sheet `pt.bin`, measured | `7ee5d8e52c8fc70e66dc166fcfea503769e1abe3d31906f59e1cf568bffb4412` |
+| Places layer `pt_poi.bin`, measured | `74ad68974256a0cf45bed66524f88ed7199bdafb42e0d7204808ed7cde7a85f4` |
+| clean queries | `ac6d955d5b355f84d9f941953bf59799f194a3661ca59e05872c87a705e5722f` |
+| clean truth | `cb569554377bdd0bd5a07af9e38dacaa93e148e46830fef2b0e79fcdf545c54b` |
+| clean gridpin raw | `44e305d35a3b8644002c7d7796891494e13e2a6727c430084568b3f31d6481da` |
+| clean nominatim raw | `3ea1d8c9a2a1bcddfa6842615010a3c1cf0c9d603b95004a7ee4652a8f3a5960` |
+| clean photon raw | `e2b89efd0074b69fd03ffda9e1ea83e686045f73af4a20d28a451ee53d90604b` |
+| distorted queries | `6592edf08c470e77c9d2c6149514e71427b34214dc323f221587ab377c8459b0` |
+| distorted truth | `9504bc697198a773eca09668933ec8b272e7a13f33014f51efc43e45d3f2627f` |
+| distorted gridpin raw | `01103aef68cd27b7cf97b7fe6cfd2b569f45c1609a42eafdaa528b00ae93a0be` |
+| distorted nominatim raw | `c8f433778d98218cc4287eb6a2854499d88ab20eacf3727b6b5aef1ca0fff5a4` |
+| distorted photon raw | `dcbb457fad1d377acc43bc37b28e672bcdf6567a6663891b28e9852422337b90` |
+| recorded queries | `52d3ee4962093b0ae4075b98ea3ab28d4648ffd4f1bc0dc1bd273916ab433a0c` |
+| recorded truth | `6bc2f6f47aea87f85833be2c350dc86bd67f21b18d2b90046d27e58c552db3f5` |
+| recorded gridpin raw | `196c8c1074023c8997dbdb3701a0d1cd9c422b6ca72a75c96fe91b8d0acde064` |
+| recorded nominatim raw | `06656e8edaa5894700f87eacb16c15ac493c201857ae9a45a94b729441d03257` |
+| recorded photon raw | `d231491d74b05f4d85291cf05615d32438245d3ac7d55c1a4dbb6b3b9f8ebe1d` |
 
 </details>
 

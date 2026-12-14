@@ -5,7 +5,7 @@ API key, and no address leaves the machine.
 
 ```toml
 [dependencies]
-gridpin = "0.12"
+gridpin = "0.13"
 ```
 
 Download a sheet once with the command-line program (`cargo install gridpin`, then `gridpin sheets fetch fr`), or take it

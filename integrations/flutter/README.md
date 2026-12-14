@@ -61,4 +61,4 @@ the data, and several require attribution when you redistribute it. The sources 
 its licences. The world sheet of towns (`world_places.bin`) is OpenStreetMap data under the ODbL: an app that
 carries it shares that database and must offer it under the ODbL. The paid sheets (Starter, Pro, Snapshot) are not redistributed, and an app that carries a file
 redistributes it: shipping a paid sheet inside a product is OEM, arranged by email at contact@gridpin.dev.
-See [gridpin.dev/terms](https://gridpin.dev/terms).
+See [gridpin.dev/terms](https://gridpin.dev/from/pub-dev/terms).
