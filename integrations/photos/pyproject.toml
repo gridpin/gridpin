@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gridpin-photos"
-version = "0.1.1"
+version = "0.1.2"
 description = "Captions of place for a folder of photos, offline: the GPS point in each photo, the nearest address on a GridPin file, a CSV and optional .xmp beside the photos"
 readme = "README.md"
 requires-python = ">=3.10"

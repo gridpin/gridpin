@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gridpin-orchestrators"
-version = "0.1.1"
+version = "0.1.2"
 description = "Offline geocoding steps for Airflow, Dagster and Prefect with GridPin: a CSV in, the same CSV with answer columns out, no API key, no network"
 readme = "README.md"
 requires-python = ">=3.10"
