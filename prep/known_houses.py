@@ -30,8 +30,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from duck import connect_tuned  # noqa: E402
 from normalize import NORM  # noqa: E402
 
-RELEASE = {"PL": "2026-10-21.0", "BE": "2026-11-18.0"}
-BBOX = {"PL": (14.0, 24.2, 49.0, 54.9), "BE": (2.5, 6.45, 49.45, 51.55)}
+RELEASE = {"PL": "2026-10-21.0", "BE": "2026-11-18.0", "FI": "2026-12-16.0"}
+BBOX = {"PL": (14.0, 24.2, 49.0, 54.9), "BE": (2.5, 6.45, 49.45, 51.55), "FI": (19.0, 31.7, 59.4, 70.2)}
 RADIUS_M = 50.0
 # Kinds of place (Overture `basic_category`) that make a house known beyond its street: worship, memory, the state,
 # learning, care, culture, transport. Chosen by meaning, not fitted to a set; a private school, a kindergarten, a shop, a

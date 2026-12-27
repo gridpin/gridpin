@@ -843,8 +843,258 @@ pub fn translit_lat_cyr(s: &str) -> String {
     out
 }
 
+/// Words that name a floor after its number ("2e étage", "2. OG", "5th Floor"), normalized.
+const FLOOR_NOUNS: [&str; 17] = [
+    "etage",
+    "og",
+    "obergeschoss",
+    "stock",
+    "stockwerk",
+    "verdieping",
+    "patro",
+    "podlazi",
+    "pietro",
+    "piano",
+    "piso",
+    "planta",
+    "andar",
+    "floor",
+    "fl",
+    "sprat",
+    "sal",
+];
+/// Words that open a floor or flat number and are not in `unit_words.tsv` ("Level 2", "bus 3", "bte 3").
+const FLOOR_MARKS: [&str; 9] = [
+    "level",
+    "lvl",
+    "bus",
+    "bte",
+    "boite",
+    "apto",
+    "lejl",
+    "lejlighed",
+    "dør",
+];
+/// The side of a landing as Danish addresses write it: to the right, to the left, in the middle.
+const LANDING_SIDES: [&str; 3] = ["th", "tv", "mf"];
+/// The side of a landing, written after the floor.
+const FLOOR_SIDES: [&str; 16] = [
+    "izq",
+    "izqda",
+    "izda",
+    "izquierda",
+    "dcha",
+    "dch",
+    "derecha",
+    "links",
+    "rechts",
+    "gauche",
+    "droite",
+    "esq",
+    "dto",
+    "left",
+    "right",
+    "mitte",
+];
+
+/// The query without the floor or flat written after the house number, or None when it writes none: "18 Rue Eugène
+/// Sue, 2e étage, 75018 Paris" answered house 2 of the street, and "Röttgen 145A, 2. OG" was found and judged "no
+/// such number" (19.12.2026: 50 of 266 right points of France with a floor, 11 sheets in all). A floor is an ordinal
+/// and its noun, a mark and its number ("Level 2", "bus 3"), an ordinal and a side or a door ("2º izq", "2º B"), or
+/// the ground floor of Denmark ("st. th"). It is read only after a word that starts with a digit, and only when its
+/// part of the line ends there or a number follows ("Shop 5, 12 Stock Road" keeps its street).
+pub(crate) fn without_floor(q: &str) -> Option<String> {
+    let core = |w: &str| normalize(w);
+    let ordinal = |w: &str| {
+        let digits = w.chars().take_while(char::is_ascii_digit).count();
+        (1..=2).contains(&digits)
+            && matches!(
+                w[digits..].to_lowercase().as_str(),
+                "" | "."
+                    | "e"
+                    | "er"
+                    | "è"
+                    | "ème"
+                    | "eme"
+                    | "º"
+                    | "ª"
+                    | "°"
+                    | ".º"
+                    | ".ª"
+                    | "st"
+                    | "nd"
+                    | "rd"
+                    | "th"
+            )
+    };
+    let marked = |w: &str| ordinal(w) && w.ends_with(['º', 'ª', '°']);
+    let door = |w: &str| {
+        FLOOR_SIDES.contains(&core(w).as_str())
+            || LANDING_SIDES.contains(&core(w).as_str())
+            || (w.chars().count() == 1 && w.chars().all(|c| c.is_ascii_alphabetic()))
+    };
+    let flat = |w: &str| {
+        let digits = w.chars().filter(char::is_ascii_digit).count();
+        (1..=4).contains(&digits)
+            && w.chars().all(char::is_alphanumeric)
+            && w.chars().count() <= digits + 1
+    };
+    // one word that is a whole floor: "2tv". "#5" is none: in Mexico it is the house ("Calle 5 Sur #12")
+    let alone = |w: &str| {
+        usize::from(LANDING_SIDES.iter().any(|s| {
+            core(w)
+                .strip_suffix(s)
+                .is_some_and(|n| !n.is_empty() && ordinal(n))
+        }))
+    };
+    // how many words of `t` from its start write a floor
+    let floor = |t: &[&str]| -> usize {
+        let (Some(a), Some(b)) = (t.first(), t.get(1)) else {
+            return t.first().map_or(0, |w| alone(w));
+        };
+        let name = core(a);
+        let n = if ordinal(a) && FLOOR_NOUNS.contains(&core(b).as_str()) {
+            2 + usize::from(t.get(2).is_some_and(|w| door(w)))
+        } else if (marked(a) && door(b))
+            || ((ordinal(a) || matches!(name.as_str(), "st" | "kl"))
+                && LANDING_SIDES.contains(&core(b).as_str()))
+            || ((FLOOR_MARKS.contains(&name.as_str())
+                || (name != "fl" && crate::extras::is_unit_word(&name)))
+                && flat(b))
+        {
+            2
+        } else {
+            alone(a)
+        };
+        if t.get(n)
+            .is_none_or(|w| w.starts_with(|c: char| c.is_ascii_digit()))
+        {
+            n
+        } else {
+            0
+        }
+    };
+    let mut seen_number = false;
+    let mut changed = false;
+    let mut parts: Vec<String> = Vec::new();
+    for part in q.split(',') {
+        let words: Vec<&str> = part.split_whitespace().collect();
+        let mut kept: Vec<&str> = Vec::with_capacity(words.len());
+        let mut i = 0;
+        while i < words.len() {
+            // "18th and 19th Floor": a second ordinal closes a list, and its first half would stay behind
+            let listed = i > 0
+                && matches!(
+                    core(words[i - 1]).as_str(),
+                    "and" | "und" | "et" | "y" | "e" | "og" | "i"
+                );
+            // a part that names something else first ("Aufgang B 3. OG") is an entrance, read as a whole elsewhere
+            let after_house = kept.is_empty()
+                || kept
+                    .iter()
+                    .any(|w| w.starts_with(|c: char| c.is_ascii_digit()));
+            let n = if seen_number && !listed && after_house {
+                floor(&words[i..])
+            } else {
+                0
+            };
+            if n > 0 {
+                i += n;
+                continue;
+            }
+            seen_number |= words[i].starts_with(|c: char| c.is_ascii_digit()) && !marked(words[i]);
+            kept.push(words[i]);
+            i += 1;
+        }
+        if kept.len() == words.len() {
+            parts.push(part.to_owned());
+            continue;
+        }
+        changed = true;
+        if !kept.is_empty() {
+            let lead = if part.starts_with(' ') { " " } else { "" };
+            parts.push(format!("{lead}{}", kept.join(" ")));
+        }
+    }
+    changed.then(|| parts.join(","))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_floor_after_the_house_is_dropped_and_a_street_number_is_not() {
+        let d = |q: &str| crate::norm::without_floor(q);
+        for (q, want) in [
+            (
+                "18 Rue Eugène Sue, 2e étage, 75018 Paris",
+                "18 Rue Eugène Sue, 75018 Paris",
+            ),
+            (
+                "18 Rue Eugène Sue 2ème étage gauche 75018 Paris",
+                "18 Rue Eugène Sue 75018 Paris",
+            ),
+            (
+                "Röttgen 145A, 2. OG, 42109 Wuppertal",
+                "Röttgen 145A, 42109 Wuppertal",
+            ),
+            ("Akkerhage 2A bus 3, 9000 Gent", "Akkerhage 2A, 9000 Gent"),
+            (
+                "3 Esk Street West, Level 2, Invercargill 9810",
+                "3 Esk Street West, Invercargill 9810",
+            ),
+            (
+                "C/ de Rioja, 2, 2º izq, 50017 Zaragoza",
+                "C/ de Rioja, 2, 50017 Zaragoza",
+            ),
+            (
+                "Calle Mayor, 46 2º B, 23009 Jaén",
+                "Calle Mayor, 46, 23009 Jaén",
+            ),
+            (
+                "Grenåvej 127, st. th, 8240 Aarhus",
+                "Grenåvej 127, 8240 Aarhus",
+            ),
+            (
+                "Vittrupvej 6A, lejl. 12, 7755 Bedsted Thy",
+                "Vittrupvej 6A, 7755 Bedsted Thy",
+            ),
+            (
+                "Mejerivej 1A, 1. sal, dør 3, 6580 Vamdrup",
+                "Mejerivej 1A, 6580 Vamdrup",
+            ),
+            ("Nørregade 46C 2 tv, 3730 Nexø", "Nørregade 46C, 3730 Nexø"),
+            (
+                "Gammel Hastrupvej 1 2tv, 4600 Køge",
+                "Gammel Hastrupvej 1, 4600 Køge",
+            ),
+            ("350 5th Ave, 2nd Floor, New York", "350 5th Ave, New York"),
+        ] {
+            assert_eq!(d(q).as_deref(), Some(want), "{q}");
+        }
+        for q in [
+            // before any number the words belong to the street
+            "Level 2, 183 Parramatta Rd, Annandale",
+            "2. Stock 5, Berlin",
+            // the number opens a street, not a floor
+            "Shop 5, 12 Stock Road, Perth",
+            "Unit 3, 18 Level Crossing Road, Perth",
+            // a second ordinal street, a town, a postcode
+            "Calle 5, 2ª Avenida, Madrid",
+            "Main St 12, Miami, FL 33173",
+            // a state road of Florida, a house of Mexico
+            "33701 FL 52",
+            "Campus E1 5, 66123 Saarbrücken, Aufgang B 3. OG",
+            "Rua X 12, Interior 89642",
+            "Two 2 Central Ave, 18th and 19th Floor, Phoenix",
+            "Calle 5 Sur #12, 73940 Atempan",
+            "Rua X 12, Interior, 89642-000",
+            "10 Rue de Paris, 2 Rue de Lyon",
+            "Hauptstr. 12, 2. Wohnung hinten",
+        ] {
+            assert_eq!(d(q), None, "{q}");
+        }
+    }
+
     #[test]
     fn a_line_loses_the_notes_about_its_place() {
         use super::without_place_notes as w;

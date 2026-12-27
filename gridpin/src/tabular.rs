@@ -102,7 +102,9 @@ impl Format {
             "jsonl" => Ok(Format::Jsonl),
             "csv" => Ok(Format::Csv),
             "tsv" => Ok(Format::Tsv),
-            other => bail!("unknown format {other:?}: use jsonl, csv or tsv"),
+            other => {
+                bail!("unknown format {other:?}: use jsonl, csv or tsv (an input may also be list)")
+            }
         }
     }
 
@@ -115,9 +117,85 @@ impl Format {
     }
 }
 
+/// What the lines of a table input are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lines {
+    /// a header, then the rows
+    Header,
+    /// rows from the first line on; the columns are called "Column 1", "Column 2"... and are named by number
+    NoHeader,
+    /// one address per line, its commas and tabs part of the address
+    List,
+}
+
+/// Whether a `.txt` input is a list of addresses: it is, unless its first line is a JSON object (a JSONL file under
+/// another name, read as such before this) or holds a tab (a table, and which one the caller has to say).
+pub fn is_address_list(path: &Path) -> Result<bool> {
+    use std::io::BufRead;
+    if !path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("txt"))
+    {
+        return Ok(false);
+    }
+    for line in open_table(path)?.split(b'\n') {
+        let line = line?;
+        let line = line
+            .strip_prefix(b"\xef\xbb\xbf")
+            .unwrap_or(&line)
+            .trim_ascii();
+        if line.is_empty() {
+            continue;
+        }
+        if line.contains(&b'\t') {
+            bail!(
+                "{} holds tabs: pass --format tsv for a table, or --format list for one address per line",
+                path.display()
+            );
+        }
+        return Ok(!line.starts_with(b"{"));
+    }
+    Ok(false)
+}
+
+/// The line of a list as its address: trimmed, and without the quotes a spreadsheet puts around a cell with commas.
+fn list_line(line: &str) -> String {
+    let line = line.trim();
+    match line.strip_prefix('"').and_then(|l| l.strip_suffix('"')) {
+        Some(inner) if !inner.replace("\"\"", "").contains('"') => inner.replace("\"\"", "\""),
+        _ => line.to_string(),
+    }
+}
+
+/// Under `--no-header` a column is named by its number: "2,3" or "street=2,number=3" with the names `run` gave them.
+fn by_number(headers: &csv::StringRecord, spec: &str) -> Result<String> {
+    let mut out = Vec::new();
+    for item in spec.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        let (field, column) = match item.split_once('=') {
+            Some((f, c)) => (Some(f), c.trim()),
+            None => (None, item),
+        };
+        let name = match column.parse::<usize>() {
+            Ok(n) => n
+                .checked_sub(1)
+                .and_then(|at| headers.get(at))
+                .ok_or_else(|| anyhow!("no column {n}; the file has {}", headers.len()))?,
+            Err(_) => column,
+        };
+        out.push(match field {
+            Some(f) => format!("{f}={name}"),
+            None => name.to_string(),
+        });
+    }
+    Ok(out.join(","))
+}
+
 /// Everything the table path needs from the command line.
 pub struct Options<'a> {
     pub input_format: Format,
+    /// what the lines of the input are (`--format list`, `--no-header`)
+    pub lines: Lines,
     pub output_format: Format,
     pub columns: Option<&'a str>,
     /// `--columns street=Street,number=No,...`: the cells go to the engine as fields, not as one line
@@ -130,6 +208,8 @@ pub struct Options<'a> {
     pub k: usize,
     /// `--with`: extra answer fields as `gp_*` columns after the others (before `gp_rank`)
     pub extras: Option<(&'a crate::extras::Extras, &'a crate::query::Index)>,
+    /// `--strict`: an empty answer may be one the run dropped (`Extras::cells_without_answer`)
+    pub strict: bool,
     /// `--aggregate`: counts by cell instead of rows, and the bar under which cells merge (`--min-count`)
     pub aggregate: Option<(&'a crate::publish::Cells, u64)>,
     /// answers kept for rows that repeat an earlier row (`crate::repeats`); 0 answers every row
@@ -158,6 +238,34 @@ enum AskKey {
         Option<String>,
     ),
     Point(u64, u64),
+}
+
+/// The question of a row as one line; a coordinate row has none.
+fn asked_text(asked: &RowQuery) -> Option<String> {
+    match asked {
+        RowQuery::Line(text) => Some(text.clone()),
+        RowQuery::Fields {
+            street,
+            number,
+            city,
+            region,
+            postcode,
+        } => Some(
+            [
+                Some(street.as_str()),
+                number.as_deref(),
+                Some(city.as_str()),
+                region.as_deref(),
+                postcode.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
+        ),
+        RowQuery::Point(..) => None,
+    }
 }
 
 fn ask_key(q: &RowQuery) -> Option<AskKey> {
@@ -291,30 +399,107 @@ impl RowQuery {
     }
 }
 
-/// `--columns street=Street,number=No,city=Town,region=State,postcode=ZIP`. A bare field name means a column of that
-/// name. `street` is required; every other field may be left out. Columns are found as in `--column`.
+/// `--columns street=Street,number=No,city=Town,region=State,postcode=ZIP`. A name without `=` is both the field
+/// and the column ("Street,City,State"). `street` is required; every other field may be left out. Columns are found
+/// as in `--column`, and a refused list of plain column names says how `--column` takes it.
 pub fn field_columns(headers: &csv::StringRecord, spec: &str) -> Result<FieldColumns> {
-    let (mut street, mut number, mut city, mut region, mut postcode) =
-        (None, None, None, None, None);
+    read_field_columns(headers, spec).map_err(|e| {
+        if !spec.contains('=') && query_columns(headers, Some(spec)).is_ok() {
+            anyhow!("{e}. To read these columns joined into one line: --column {spec:?}")
+        } else {
+            e
+        }
+    })
+}
+
+/// The five fields of an address and what each may be called, the same in `--columns`, in the JSONL of
+/// `gridpin batch` and in `POST /v1/geocode`: beside its own name, what address tables of the US, Canada and the
+/// UK call it. A space counts as `_` ("Zip Code"), the case does not matter. Deliberately absent: `address` (as
+/// often a whole line as a street), `county` (no sheet's region) and the words of other languages.
+const FIELD_NAMES: [(&str, &[&str]); 5] = [
+    ("street", &["street"]),
+    ("number", &["housenumber", "number"]),
+    ("city", &["city", "town"]),
+    ("region", &["region", "state", "province"]),
+    (
+        "postcode",
+        &["postcode", "zip", "zipcode", "zip_code", "postal_code"],
+    ),
+];
+
+fn fold_name(name: &str) -> String {
+    name.trim().to_ascii_lowercase().replace(' ', "_")
+}
+
+/// One field of an address object, as text or as a whole number; a blank one counts as absent, so it neither
+/// hijacks a valid `q` nor hides another name of the same field. The name exactly as listed wins
+/// over its other spellings, and an earlier name of the list over a later one.
+pub fn json_field(
+    object: &serde_json::Map<String, serde_json::Value>,
+    field: &str,
+) -> Option<String> {
+    json_field_where(object, field, |_, _| true)
+}
+
+/// The region of an address object: the first of its names whose value `accept(key, value)` takes. The caller asks
+/// whether the sheet has such a region, because a record often carries a `state` that is no place ("active"): taken
+/// for a region, it cost 42 of 300 United States addresses their answer (17.12.2026).
+pub fn json_region(
+    object: &serde_json::Map<String, serde_json::Value>,
+    accept: impl Fn(&str, &str) -> bool,
+) -> Option<String> {
+    json_field_where(object, "region", accept)
+}
+
+fn json_field_where(
+    object: &serde_json::Map<String, serde_json::Value>,
+    field: &str,
+    accept: impl Fn(&str, &str) -> bool,
+) -> Option<String> {
+    let names = FIELD_NAMES.iter().find(|(f, _)| *f == field)?.1;
+    let read = |(key, v): (&String, &serde_json::Value)| {
+        v.as_str()
+            .map(String::from)
+            .or_else(|| v.as_u64().map(|n| n.to_string()))
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty() && accept(key, s))
+    };
+    let exact = names
+        .iter()
+        .find_map(|name| object.get_key_value(*name).and_then(&read));
+    exact.or_else(|| {
+        names.iter().find_map(|name| {
+            object
+                .iter()
+                .filter(|(key, _)| fold_name(key) == *name)
+                .find_map(&read)
+        })
+    })
+}
+
+fn read_field_columns(headers: &csv::StringRecord, spec: &str) -> Result<FieldColumns> {
+    let mut at: [Option<usize>; FIELD_NAMES.len()] = [None; FIELD_NAMES.len()];
     for pair in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-        let (field, column) = pair.split_once('=').unwrap_or((pair, pair));
-        let at = *query_columns(headers, Some(column.trim()))?
+        let (name, column) = pair.split_once('=').unwrap_or((pair, pair));
+        let column = *query_columns(headers, Some(column.trim()))?
             .first()
             .ok_or_else(|| anyhow!("--columns: {pair:?} names no column"))?;
-        let slot = match field.trim().to_ascii_lowercase().as_str() {
-            "street" => &mut street,
-            "number" => &mut number,
-            "city" => &mut city,
-            "region" => &mut region,
-            "postcode" => &mut postcode,
-            other => bail!(
-                "--columns: unknown field {other:?}; use street, number, city, region, postcode"
-            ),
+        let name = fold_name(name);
+        let Some(slot) = FIELD_NAMES
+            .iter()
+            .position(|(_, names)| names.contains(&name.as_str()))
+        else {
+            bail!(
+                "--columns: unknown field {name:?}; use street, number (housenumber), city (town), region (state, \
+                 province), postcode (zip, zipcode, zip_code, postal_code); a column of another name is given as \
+                 <field>=<column>"
+            );
         };
-        if slot.replace(at).is_some() {
-            bail!("--columns: field {:?} is given twice", field.trim());
+        if at[slot].replace(column).is_some() {
+            bail!("--columns: field {:?} is given twice", FIELD_NAMES[slot].0);
         }
     }
+    let [street, number, city, region, postcode] = at;
     Ok(FieldColumns {
         street: street.ok_or_else(|| anyhow!("--columns needs street=<column>"))?,
         number,
@@ -448,16 +633,64 @@ where
     G: Fn(&RowQuery) -> Vec<Hit> + Sync,
 {
     use rayon::prelude::*;
+    let list = opts.lines == Lines::List;
     let in_delim = match opts.delimiter {
         Some(raw) => parse_delimiter(raw)?,
+        // a list has one cell per line: nothing that can stand in an address separates it
+        None if list => b'\x1f',
         None => opts.input_format.default_delimiter(),
     };
     let mut reader = csv::ReaderBuilder::new()
         .delimiter(in_delim)
-        .has_headers(true)
+        .quoting(!list)
+        .has_headers(opts.lines == Lines::Header)
         .flexible(false)
         .from_reader(open_table(input)?);
-    let headers = reader.headers().map_err(|e| utf8_hint(e, input))?.clone();
+    // without a header the first line is read ahead for the number of columns, and is the first row
+    let mut first_row_read: Option<csv::StringRecord> = None;
+    let headers = if opts.lines == Lines::Header {
+        reader.headers().map_err(|e| utf8_hint(e, input))?.clone()
+    } else {
+        let mut first = csv::StringRecord::new();
+        loop {
+            if !reader
+                .read_record(&mut first)
+                .map_err(|e| utf8_hint(e, input))?
+            {
+                bail!("{} is empty", input.display());
+            }
+            if !list || !first[0].trim().is_empty() {
+                break;
+            }
+        }
+        // a list may still carry the one name a list can have
+        let named = list
+            && ADDRESS_NAMES
+                .iter()
+                .any(|a| first[0].trim().eq_ignore_ascii_case(a));
+        let headers = match first.len() {
+            _ if named => csv::StringRecord::from(vec![first[0].trim()]),
+            1 => csv::StringRecord::from(vec![ADDRESS_NAMES[0]]),
+            n => (1..=n).map(|i| format!("Column {i}")).collect(),
+        };
+        if !named {
+            first_row_read = Some(first);
+        }
+        headers
+    };
+    // `--column`, `--columns` and the coordinate columns as names of the header
+    let named = |spec: Option<&str>| -> Result<Option<String>> {
+        spec.map(|s| match opts.lines {
+            Lines::NoHeader => by_number(&headers, s),
+            _ => Ok(s.to_string()),
+        })
+        .transpose()
+    };
+    let (columns, fields) = (named(opts.columns)?, named(opts.fields)?);
+    let reverse = match opts.reverse {
+        Some((lat, lon)) => Some((named(lat)?, named(lon)?)),
+        None => None,
+    };
     let mut extra: Vec<&str> = Vec::new();
     let mut extra_taken: Vec<&str> = Vec::new();
     if opts.reverse.is_some() {
@@ -506,7 +739,7 @@ where
         Fields(FieldColumns),
         Point(usize, usize),
     }
-    let reading = match (opts.reverse, opts.fields) {
+    let reading = match (&reverse, &fields) {
         (Some((lat, lon)), _) => {
             let found = |name: Option<&str>, names: &[&str], what: &str| -> Result<usize> {
                 match name {
@@ -518,12 +751,24 @@ where
                 }
             };
             Reading::Point(
-                found(lat, &LAT_NAMES, "lat")?,
-                found(lon, &LON_NAMES, "lon")?,
+                found(lat.as_deref(), &LAT_NAMES, "lat")?,
+                found(lon.as_deref(), &LON_NAMES, "lon")?,
             )
         }
         (None, Some(spec)) => Reading::Fields(field_columns(&headers, spec)?),
-        (None, None) => Reading::Line(query_columns(&headers, opts.columns)?),
+        (None, None) => {
+            Reading::Line(query_columns(&headers, columns.as_deref()).map_err(|e| {
+                let hint = match (opts.lines, opts.columns) {
+                (Lines::Header, None) => {
+                    "; a file without a header line: --format list when each line is one address, \
+                     --no-header with --column 1,2 when it has columns"
+                }
+                (Lines::NoHeader, None) => " (by number: --column 1,2)",
+                _ => "",
+            };
+                anyhow!("{e}{hint}")
+            })?)
+        }
     };
     let ranked = opts.k > 1;
 
@@ -553,7 +798,17 @@ where
     };
     let mut repeats: crate::repeats::Repeats<AskKey, (Vec<Hit>, Option<String>)> =
         crate::repeats::Repeats::new(opts.repeat_cap);
-    let mut records = reader.into_records();
+    let mut records = first_row_read
+        .map(Ok)
+        .into_iter()
+        .chain(reader.into_records())
+        .filter_map(|record| match record {
+            Ok(r) if list => {
+                let line = list_line(&r[0]);
+                (!line.is_empty()).then(|| Ok(csv::StringRecord::from(vec![line])))
+            }
+            r => Some(r),
+        });
     loop {
         let mut window: Vec<(csv::StringRecord, RowQuery)> = Vec::with_capacity(WINDOW.min(4096));
         for record in records.by_ref() {
@@ -616,38 +871,26 @@ where
                 })
                 .collect(),
         };
-        for (row, ((record, asked), (hits, alias))) in window.iter().zip(answers).enumerate() {
-            let asked_text = match asked {
-                RowQuery::Line(text) => Some(text.clone()),
-                RowQuery::Fields {
-                    street,
-                    number,
-                    city,
-                    region,
-                    postcode,
-                } => Some(
-                    [
-                        Some(street.as_str()),
-                        number.as_deref(),
-                        Some(city.as_str()),
-                        region.as_deref(),
-                        postcode.as_deref(),
-                    ]
-                    .into_iter()
-                    .flatten()
-                    .filter(|s| !s.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                ),
-                RowQuery::Point(..) => None,
-            };
+        // the cells of the rows without an answer, on the same threads as the answers: under --strict a dropped row
+        // asks the sheet again
+        let unanswered: Vec<Vec<(&'static str, String)>> = match opts.extras {
+            None => vec![Vec::new(); answers.len()],
+            Some((e, idx)) => pool.install(|| {
+                window
+                    .par_iter()
+                    .zip(answers.par_iter())
+                    .map(|((_, asked), (hits, _))| match asked_text(asked) {
+                        Some(q) if hits.is_empty() => e.cells_without_answer(&q, idx, opts.strict),
+                        _ => Vec::new(),
+                    })
+                    .collect()
+            }),
+        };
+        for (row, (((record, asked), (hits, alias)), filled)) in
+            window.iter().zip(answers).zip(unanswered).enumerate()
+        {
             debug_assert_eq!(record.len(), width);
             if hits.is_empty() {
-                let filled = opts
-                    .extras
-                    .zip(asked_text.as_deref())
-                    .map(|((e, idx), q)| e.cells_without_answer(q, idx))
-                    .unwrap_or_default();
                 let mut row = empty.clone();
                 for (col, cell) in filled {
                     if let Some(at) = head.iter().position(|c| *c == col) {
@@ -657,6 +900,7 @@ where
                 writer.write_record(record.iter().chain(row.iter().map(String::as_str)))?;
                 continue;
             }
+            let line = asked_text(asked);
             for (rank, hit) in hits.iter().take(opts.k).enumerate() {
                 let cells = hit_cells(hit);
                 let rank_cell = (rank + 1).to_string();
@@ -671,7 +915,7 @@ where
                 });
                 let extra_cells = opts
                     .extras
-                    .map(|(e, idx)| match &asked_text {
+                    .map(|(e, idx)| match &line {
                         Some(q) => crate::extras::for_query(q, || e.cells(hit, idx)),
                         None => e.cells(hit, idx),
                     })
@@ -836,12 +1080,144 @@ mod tests {
         );
         for (spec, says) in [
             ("city=Town", "needs street"),
-            ("street=Street,zip=ZIP", "unknown field"),
+            ("street=Street,county=ZIP", "unknown field"),
             ("street=Street,street=Town", "twice"),
             ("street=Nope", "no column"),
         ] {
             let err = field_columns(&head, spec).unwrap_err().to_string();
             assert!(err.contains(says), "{spec}: {err}");
+        }
+    }
+
+    #[test]
+    fn json_fields_answer_to_the_names_of_columns_and_the_listed_name_wins() {
+        let get = |v: serde_json::Value, field: &str| json_field(v.as_object().unwrap(), field);
+        for key in ["city", "town", "City", "TOWN", " town "] {
+            let v = serde_json::json!({ key: " Ville " });
+            assert_eq!(get(v, "city").as_deref(), Some("Ville"), "{key}");
+        }
+        for key in [
+            "postcode",
+            "zip",
+            "zipcode",
+            "zip_code",
+            "Zip Code",
+            "postal_code",
+            "PostalCode",
+        ] {
+            let v = serde_json::json!({ key: 10000 });
+            let want = (key != "PostalCode").then_some("10000");
+            assert_eq!(get(v, "postcode").as_deref(), want, "{key}");
+        }
+        // what was read before is read first: the exact name, then its synonyms, then other spellings
+        let both =
+            serde_json::json!({"number": "2", "HouseNumber": "1", "zip": "1", "postcode": "2"});
+        assert_eq!(get(both.clone(), "number").as_deref(), Some("2"));
+        assert_eq!(get(both, "postcode").as_deref(), Some("2"));
+        let house = serde_json::json!({"number": "2", "housenumber": "1"});
+        assert_eq!(get(house, "number").as_deref(), Some("1"));
+        // a blank field hides nothing, and neither a list nor a fraction is an address field
+        let blank = serde_json::json!({"city": "  ", "town": "Ville", "zip": [1], "zipcode": 1.5});
+        assert_eq!(get(blank.clone(), "city").as_deref(), Some("Ville"));
+        assert_eq!(get(blank, "postcode"), None);
+        let near = serde_json::json!({"address": "1 Rue A", "county": "X", "towns": "X"});
+        for field in ["street", "city", "region"] {
+            assert_eq!(get(near.clone(), field), None, "{field}");
+        }
+    }
+
+    #[test]
+    fn a_json_region_is_the_first_of_its_names_the_sheet_knows() {
+        let region = |v: serde_json::Value| {
+            json_region(v.as_object().unwrap(), |_, r| r == "OR" || r == "ON")
+        };
+        for key in ["region", "state", "province", "State"] {
+            assert_eq!(
+                region(serde_json::json!({ key: "OR" })).as_deref(),
+                Some("OR"),
+                "{key}"
+            );
+        }
+        assert_eq!(region(serde_json::json!({"state": "active"})), None);
+        let next = serde_json::json!({"region": "EMEA", "state": "active", "province": "ON"});
+        assert_eq!(region(next).as_deref(), Some("ON"));
+    }
+
+    #[test]
+    fn field_columns_read_the_names_address_tables_give_town_state_and_zip() {
+        let read = |names: &[&str]| {
+            let c = field_columns(&header(names), &names.join(",")).unwrap();
+            (c.street, c.number, c.city, c.region, c.postcode)
+        };
+        // the command of the report: each plain name is a field and a column
+        assert_eq!(
+            read(&["Street", "City", "State"]),
+            (0, None, Some(1), Some(2), None)
+        );
+        assert_eq!(read(&["Town", "Street"]), (1, None, Some(0), None, None));
+        for region in ["region", "State", "PROVINCE"] {
+            assert_eq!(
+                read(&["street", region]),
+                (0, None, None, Some(1), None),
+                "{region}"
+            );
+        }
+        for code in [
+            "postcode",
+            "ZIP",
+            "ZipCode",
+            "zip_code",
+            "Zip Code",
+            "postal_code",
+            "Postal Code",
+        ] {
+            assert_eq!(
+                read(&["street", code]),
+                (0, None, None, None, Some(1)),
+                "{code}"
+            );
+        }
+        assert_eq!(
+            read(&["street", "HouseNumber"]),
+            (0, Some(1), None, None, None)
+        );
+        // with `=` the name is the field, the column is another one
+        let head = header(&["Street", "City", "State", "ST"]);
+        let c = field_columns(&head, "street=Street,state=ST").unwrap();
+        assert_eq!((c.region, c.city), (Some(3), None));
+        // near misses stay refused: an address is not a street, a county is no region
+        for name in ["address", "county", "state_code", "zip4", "towns"] {
+            let err = field_columns(&header(&["street", name]), &format!("street,{name}"));
+            assert!(
+                err.unwrap_err().to_string().contains("unknown field"),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_refused_list_of_plain_columns_says_how_column_takes_it() {
+        let head = header(&["Address", "City", "State", "Province", "Street"]);
+        for (spec, why) in [
+            ("Address,City,State", "unknown field \"address\""),
+            ("City,State", "needs street"),
+            ("Street, State, Province", "field \"region\" is given twice"),
+        ] {
+            let err = field_columns(&head, spec).unwrap_err().to_string();
+            assert!(err.contains(why), "{spec}: {err}");
+            assert!(err.ends_with(&format!("--column {spec:?}")), "{err}");
+            // what it advises is accepted
+            assert!(query_columns(&head, Some(spec)).is_ok());
+        }
+        // no advice where --column would refuse too, or where the caller did pair fields with columns
+        for spec in [
+            "Address,Nope",
+            "street=Address,county=City",
+            "Address,city=City",
+            "",
+        ] {
+            let err = field_columns(&head, spec).unwrap_err().to_string();
+            assert!(!err.contains("--column "), "{spec}: {err}");
         }
     }
 

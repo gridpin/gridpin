@@ -26,6 +26,12 @@ pub struct Existence {
     pub reason: &'static str,
 }
 
+/// The judgement of a line the sheet has no answer to.
+pub const NO_ANSWER: Existence = Existence {
+    exists: "no",
+    reason: "empty",
+};
+
 /// The judgement of one answer to `q` (`None`: no answer).
 pub fn judge_hit(idx: &Index, q: &str, a: Asked, h: Option<&Hit>) -> Existence {
     judge_answer(idx, q, &a, h)
@@ -38,7 +44,9 @@ pub fn judge_answer(idx: &Index, q: &str, a: &Asked, h: Option<&Hit>) -> Existen
 
 fn judge_verdicts(h: Option<&Hit>, verdicts: impl Fn(&Hit) -> FieldVerdicts) -> Existence {
     let e = |exists, reason| Existence { exists, reason };
-    let Some(h) = h else { return e("no", "empty") };
+    let Some(h) = h else {
+        return NO_ANSWER;
+    };
     let v = verdicts(h);
     if h.precision == "city" || h.street.is_empty() || v.street == "unresolved" {
         return e("no", "street_unknown");

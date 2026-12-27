@@ -359,6 +359,14 @@ pub(crate) fn is_unit_word(word: &str) -> bool {
         .any(|(w, _)| w == word)
 }
 
+/// `unit_of` on a sheet that lists its own words of a stair, a floor and a door (city_tail `unit_after_slash`): "3/5" of
+/// "Neubaugasse 12/3/5", "Stiege 2, Top 14". The words of the sheet first, then the common ones.
+pub fn unit_in(idx: &crate::query::Index, q: &str) -> Option<(String, &'static str)> {
+    crate::query::split_unit_after_slash(idx, q)
+        .map(|(_, unit)| (unit, "flat"))
+        .or_else(|| unit_of(q))
+}
+
 /// The flat, office or floor a query names, and its kind: `apt 4B`, `Suite 300`, `kv. 12`, `#12`, `2º B`.
 /// Read from the text only; the address path does not change.
 pub fn unit_of(q: &str) -> Option<(String, &'static str)> {
@@ -671,10 +679,32 @@ impl Extras {
     }
 
     /// The cells of a line the sheet did not answer, by column: `PstlAdr` can still be hybrid (a town of the sheet)
-    /// or a post box, and `none` says why; the FHIR `Address` of the same reading. Empty without `--with iso20022`
-    /// or `--with fhir`.
-    pub fn cells_without_answer(&self, q: &str, idx: &Index) -> Vec<(&'static str, String)> {
+    /// or a post box, and `none` says why; the FHIR `Address` of the same reading; `exists` says `no` and why, as
+    /// `gridpin exists` does for the same line. Nothing for the other names of `--with`: they describe an answer.
+    /// `withheld`: the run drops answers that differ from the line (`--strict`), so "no answer" may be a number
+    /// between two known houses, and the line is asked again without the drop.
+    pub fn cells_without_answer(
+        &self,
+        q: &str,
+        idx: &Index,
+        withheld: bool,
+    ) -> Vec<(&'static str, String)> {
         let mut out = Vec::new();
+        if self.with.exists {
+            let judged = if withheld {
+                // a line the engine fails on stays without a verdict: it was not checked
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    crate::exists::judge(idx, q)
+                }))
+                .ok()
+            } else {
+                Some(crate::exists::NO_ANSWER)
+            };
+            if let Some(e) = judged {
+                out.push(("gp_exists", e.exists.to_string()));
+                out.push(("gp_exists_reason", e.reason.to_string()));
+            }
+        }
         if self.with.iso20022 {
             let o = crate::iso20022::build(idx, q, None);
             out.extend(
@@ -762,7 +792,7 @@ impl Extras {
             let q = QUERY.with(|c| c.borrow().as_ref().map(|q| q.0.clone()));
             out.insert(
                 "unit".into(),
-                q.and_then(|q| unit_of(&q))
+                q.and_then(|q| unit_in(idx, &q))
                     .map_or(Value::Null, |(u, k)| json!({"unit": u, "kind": k})),
             );
         }
@@ -1183,14 +1213,24 @@ fn answering_sheet<'a>(h: &Hit, idx: &'a Index) -> Option<&'a Index> {
     }
 }
 
+/// The street line of the layout `--with postal` takes for the sheet ("{street} {number}").
+fn street_line_layout(idx: &Index) -> &'static str {
+    postal_template(Some(postal_layout_of(SHEET_LAYOUT, idx)))
+        .split("\\n")
+        .next()
+        .unwrap_or("")
+}
+
+/// The post of the sheet's country sets the number off by a comma: "Rua Augusta, 5", not "Batorego 23".
+pub(crate) fn number_after_comma(idx: &Index) -> bool {
+    street_line_layout(idx).contains("{street}, {number}")
+}
+
 /// The post of the sheet's country writes the number before the street (`postal_formats.tsv`, the first line
 /// of the layout `--with postal` takes for the sheet): "37 Rue Sainte-Croix", not "Rue Sainte-Croix 37". The
 /// same lookup in a data table as `postal_layout_of`, not a reading rule per country.
 pub(crate) fn number_written_first(idx: &Index) -> bool {
-    let line = postal_template(Some(postal_layout_of(SHEET_LAYOUT, idx)))
-        .split("\\n")
-        .next()
-        .unwrap_or("");
+    let line = street_line_layout(idx);
     matches!((line.find("{number}"), line.find("{street}")), (Some(n), Some(s)) if n < s)
 }
 

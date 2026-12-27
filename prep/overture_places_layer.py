@@ -82,6 +82,24 @@ _GAJ = dict(zip("абвгдђежзијклмнопрстћуфхцчш", "abvgd
 CYRILLIC_RE = "[\u0400-\u04FF]"
 
 
+# a place closed for good answers nobody's query: 4.5 % of the places of Spain and 35 % of its banks (release 2026-10-21.0);
+# a place closed for a time stays, it is still there
+OPEN_SQL = "coalesce(operating_status, 'open') <> 'permanently_closed'"
+
+
+def has_status(con, raw) -> bool:
+    """Whether a raw extract carries Overture's operating_status (extracts pulled before 17.12.2026 do not)."""
+    return "operating_status" in {r[0] for r in con.execute(
+        "DESCRIBE SELECT * FROM read_parquet(?)", [str(raw)]).fetchall()}
+
+
+def require_status(con, raw) -> None:
+    """Stop on an extract that cannot tell the places closed for good; a warning alone let them into every sheet and layer."""
+    if not has_status(con, raw):
+        sys.exit(f"STOP: {raw} has no operating_status, so closed places cannot be left out; move it aside and pull it again "
+                 "(Overture keeps only its latest releases, see --release of prep/overture_places_layer.py)")
+
+
 def gaj_latin(s: str | None) -> str | None:
     """Cyrillic letters of the Serbian alphabet to Latin, case kept; every other character as it is."""
     if s is None:
@@ -92,6 +110,51 @@ def gaj_latin(s: str | None) -> str | None:
         t = _GAJ.get(lo)
         out.append(ch if t is None else (t.capitalize() if ch != lo else t))
     return "".join(out)
+
+
+SUPPORT_CELLS = 300   # cells per degree: neighbours are the 3x3 cells around a place, about 300-700 m
+SUPPORT_WEIGHT = 0.2  # times ln(1 + neighbours), added to the confidence: one neighbour is worth 0.14, seven 0.42
+SUPPORT_PARTS = 16
+
+
+def namesake_support(con) -> None:
+    """Table `support`: for same-named places of one town that lie apart, how many OTHER places around each carry
+    its name. Overture's confidence says that a place exists, not that its point is right: of seven «Empire State
+    Building, New York» the surest lies 4 km off, while around the real one stand «Empire State Building Company»
+    and the like. The neighbours weigh, they do not overrule: five junk records «Estadio Santiago Bernabéu» of 0.7
+    vouch for one another, and the stadium's own record of 0.997 has no neighbour of its name. Places
+    that are alone, or whose namesakes lie within about 500 m, are not counted: there is nothing to choose."""
+    con.execute("""
+        CREATE TEMP TABLE twin AS
+        SELECT DISTINCT nom_voie_norm, rid,
+               list_reduce(string_split(nom_voie_norm, ' '),
+                           lambda x, y: CASE WHEN length(y) > length(x) THEN y ELSE x END) AS w,
+               -- the longest word of the name is the join key: a first word like «the» meets every third place
+               CAST(floor(lat * $c) AS INT) AS a, CAST(floor(lon * $c) AS INT) AS b
+        FROM loc SEMI JOIN (
+            SELECT nom_voie_norm, code_insee FROM loc GROUP BY ALL
+            HAVING max(lat) - min(lat) > 0.005 OR max(lon) - min(lon) > 0.005) USING (nom_voie_norm, code_insee)
+    """.replace("$c", str(SUPPORT_CELLS)))
+    con.execute("CREATE TABLE support (nom_voie_norm VARCHAR, rid BIGINT, n BIGINT)")
+    # in parts by the join word: the names of the whole US at once do not fit the memory and the temporary space
+    for part in range(SUPPORT_PARTS):
+        con.execute("""
+            INSERT INTO support
+            WITH t AS (
+                SELECT nom_voie_norm, rid, w, a + da AS a, b + db AS b
+                FROM twin, (SELECT unnest([-1, 0, 1]) AS da), (SELECT unnest([-1, 0, 1]) AS db)
+                WHERE hash(w) % $n = $i),
+            word AS (
+                SELECT a, b, rid, name, w FROM (
+                    SELECT CAST(floor(lat * $c) AS INT) AS a, CAST(floor(lon * $c) AS INT) AS b, rid,
+                           nom_voie_norm AS name, unnest(string_split(nom_voie_norm, ' ')) AS w FROM loc)
+                WHERE hash(w) % $n = $i AND w IN (SELECT w FROM t))
+            SELECT t.nom_voie_norm, t.rid, count(DISTINCT word.rid)
+            FROM t JOIN word USING (a, b, w)
+            WHERE word.rid <> t.rid AND contains(' ' || word.name || ' ', ' ' || t.nom_voie_norm || ' ')
+            GROUP BY ALL
+        """.replace("$c", str(SUPPORT_CELLS)).replace("$n", str(SUPPORT_PARTS)).replace("$i", str(part)))
+    con.execute("DROP TABLE twin")
 
 
 def normalize(con, raw, cc: str) -> None:
@@ -123,17 +186,18 @@ def normalize(con, raw, cc: str) -> None:
     # Arrondissement cities: locality "Paris" is too flat — derive the arrondissement
     # commune from postcodes 75NNN/69NNN/13NNN (compatible with the address index and
     # fr_arrondissement_rewrite).
+    open_only = f" WHERE {OPEN_SQL}" if has_status(con, raw) else ""
     con.execute(f"""
         CREATE TABLE poi AS
-        WITH raw AS (SELECT * FROM read_parquet('{raw}')),
+        WITH raw AS (SELECT *, file_row_number AS rid FROM read_parquet('{raw}', file_row_number=true){open_only}),
         ex AS (
             SELECT CASE WHEN strlen(nv) > 255 THEN trunc255(nv) ELSE nv END AS nom_voie,
-                   locality, code_postal_raw, categorie, confidence, lon, lat
+                   locality, code_postal_raw, categorie, confidence, lon, lat, rid
             FROM (
                 SELECT unnest(list_distinct(list_filter(
                            list_append(list_append(name_common, name_primary), brand_name),
                            x -> x IS NOT NULL AND len(x) BETWEEN 4 AND 80))) AS nv,
-                       locality, code_postal_raw, categorie, confidence, lon, lat
+                       locality, code_postal_raw, categorie, confidence, lon, lat, rid
                 FROM raw
             )
         )
@@ -152,7 +216,7 @@ def normalize(con, raw, cc: str) -> None:
                         || CASE WHEN pc5 = '13001' THEN 'er' ELSE 'e' END || ' Arrondissement'
                  ELSE nom_commune_src
                END AS nom_commune,
-               code_postal_raw, categorie, confidence, lon, lat
+               code_postal_raw, categorie, confidence, lon, lat, rid
         FROM (SELECT ex.*, ex.locality AS nom_commune_src,
                      -- Overture postcode field is dirty ("75007 Paris ") — take the leading 5 digits
                      -- doubled braces: this SQL is an f-string, and single braces around the 5 made it the literal 5, so the
@@ -179,7 +243,7 @@ def normalize(con, raw, cc: str) -> None:
                    CASE WHEN regexp_matches(trim(code_postal_raw), '^[0-9]')
                         THEN regexp_extract(code_postal_raw, '[0-9]+') ELSE '' END AS code_postal,
                    code_postal_raw AS code_postal_display,
-                   confidence, lon, lat
+                   confidence, lon, lat, rid
             FROM poi
             WHERE lon IS NOT NULL AND lat IS NOT NULL
         ),
@@ -200,21 +264,22 @@ def normalize(con, raw, cc: str) -> None:
     # the places table is not needed past this point: dropping it before the grouping keeps the US build within the
     # memory and the temporary space of the machine (14.11.2026: one statement spilled past 7.8 GiB and stopped)
     con.execute("DROP TABLE poi")
+    namesake_support(con)
     con.execute("""
         CREATE TABLE canon AS
         WITH
         -- one place per name and commune: same-named places of one town (a station, a gym and a car park all
         -- «Union Station», Chicago) were one street to the builder, and the answer was the middle of them, where
-        -- none of them is; the place Overture is surest of stays, at a tie the southernmost, then westernmost
-        --. A grouping, not a window: a window over every place of
-        -- the US ran out of memory.
+        -- none of them is; one stays: the one Overture is surest of, with the neighbours that carry its name
+        -- added (namesake_support), at a tie the southernmost, then westernmost.
+        -- A grouping, not a window: a window over every place of the US ran out of memory.
         pick AS (
             SELECT nom_voie_norm, code_insee,
                    arg_max({'nom_voie': nom_voie, 'code_postal': code_postal,
                              'code_postal_display': code_postal_display, 'nom_commune': nom_commune,
                              'nom_commune_norm': nom_commune_norm, 'lon': lon, 'lat': lat},
-                           {'c': coalesce(confidence, -1), 's': -lat, 'w': -lon}) AS p
-            FROM loc
+                           {'c': coalesce(confidence, -1) + $w * ln(1 + coalesce(support.n, 0)), 's': -lat, 'w': -lon}) AS p
+            FROM loc LEFT JOIN support USING (nom_voie_norm, rid)
             GROUP BY nom_voie_norm, code_insee
         )
         SELECT 1 AS numero, '' AS rep, p.nom_voie, nom_voie_norm,
@@ -224,8 +289,9 @@ def normalize(con, raw, cc: str) -> None:
                nom_voie_norm || '|' || code_insee AS street_key,
                p.lon, p.lat
         FROM pick
-    """)
+    """.replace("$w", str(SUPPORT_WEIGHT)))
     con.execute("DROP TABLE loc")
+    con.execute("DROP TABLE support")
 
 
 def main():
@@ -257,7 +323,7 @@ def main():
                        coalesce(addresses[1].locality, '') AS locality,
                        coalesce(addresses[1].postcode, '') AS code_postal_raw,
                        basic_category AS categorie,
-                       confidence,
+                       confidence, operating_status,
                        st_x(geometry) AS lon, st_y(geometry) AS lat
                 FROM read_parquet('{s3}', hive_partitioning=1)
                 WHERE addresses[1].country = '{cc}'
@@ -281,6 +347,7 @@ def main():
         if meta.get("source_release") != release:
             sys.exit(f"STOP: cache {raw.name} is from release {meta.get('source_release')}, current is "
                      f"{release} — delete and re-pull (`rm -f {raw} {sidecar}`)")
+    require_status(con, raw)
     normalize(con, raw, cc)
     kept = con.execute("SELECT count(*) FROM canon").fetchone()[0]
     con.execute(f"COPY canon TO '{out}' (FORMAT parquet, COMPRESSION zstd)")

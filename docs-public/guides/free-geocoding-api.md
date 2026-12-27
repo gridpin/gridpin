@@ -53,6 +53,6 @@ Point an existing client at the local address and keep its code. GridPin is not 
 
 - You need the whole world. GridPin covers [these countries](https://gridpin.dev/from/github/countries) and answers nothing outside them.
 - You cannot run a process. There is no hosted GridPin endpoint.
-- You search for shops and landmarks by name. GridPin answers addresses first; the places layer is optional and best-effort.
+- You search for shops and landmarks by name. GridPin answers addresses first; the place names file is optional and best-effort.
 
 What the hosted services charge once their free tier ends: [geocoding API pricing](https://gridpin.dev/from/github/geocoding-prices).

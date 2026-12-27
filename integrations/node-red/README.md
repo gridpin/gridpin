@@ -21,7 +21,7 @@ With the [GridPin program](https://gridpin.dev/from/node-red/docs#cli):
 gridpin serve "$(gridpin sheets fetch fr)"     # listening on http://127.0.0.1:8080
 ```
 
-Or with Docker (the tag is the country: `au be br ca cz de es fr it mx nl nz pl pt rs us`; the image is linux/amd64):
+Or with Docker (the tag is the country: `at au be br ca ch cz de dk es fi fr it mx nl no nz pl pt rs us`; the image is linux/amd64):
 
 ```bash
 docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/gridpin/gridpin:fr

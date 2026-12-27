@@ -7,7 +7,7 @@ An [MCP](https://modelcontextprotocol.io) server that lets an agent geocode addr
 No API key, no rate limit, and no query leaves the machine. The only network step is
 downloading a country sheet once, verified against the signed GridPin release.
 
-Countries (release v0.13.0): Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, Netherlands, New Zealand, Poland, Portugal, Serbia, Spain, United States.
+Countries (release v0.13.0): Australia, Austria, Belgium, Brazil, Canada, Czechia, Denmark, Finland, France, Germany, Italy, Mexico, Netherlands, New Zealand, Norway, Poland, Portugal, Serbia, Spain, Switzerland, United States.
 
 ## Common tasks
 
@@ -15,6 +15,8 @@ Countries (release v0.13.0): Australia, Belgium, Brazil, Canada, Czechia, France
   `extract_addresses` over a local country file. Guide: <https://gridpin.dev/from/mcp/mcp-geocoding>
 - **Geocoding for AI agents with no API key.** There is no account, no key and no rate limit: the agent asks the
   file on your machine, as many times as it needs. Countries: <https://gridpin.dev/from/mcp/countries>
+- **A maps MCP server without an API key.** For turning addresses into coordinates an agent needs neither a Google Maps
+  key nor a billing account. The options compared: <https://gridpin.dev/from/mcp/google-maps-mcp>
 - **Addresses that must not leave the machine.** No query is sent anywhere; the only network step is the one-time
   download of a country file. Guide: <https://gridpin.dev/from/mcp/geocoding-privacy>
 

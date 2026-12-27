@@ -825,6 +825,38 @@ impl Index {
         out
     }
 
+    /// How many streets the sheet holds; their ids are `0..streets()`.
+    pub fn streets(&self) -> u32 {
+        self.street_count()
+    }
+
+    /// Every stored point of one street in stored order, with whether it was sampled from an address range and so is
+    /// no address. The walk for a map, which draws where streets run; everything that lists addresses goes through
+    /// `walk_houses`, which leaves such points out.
+    pub fn street_points(&self, sid: u32, mut visit: impl FnMut(&StreetHouse, bool)) {
+        if sid < self.street_count() {
+            let m = self.street_meta(sid);
+            self.street_houses(sid, &m, |h| visit(&h, Some(h.rep) == self.range_marker_rep));
+        }
+    }
+
+    /// The name of a street and the id of its commune.
+    pub fn street_name_of(&self, sid: u32) -> (&str, u32) {
+        let m = self.street_meta(sid);
+        (self.name(m.name_off), m.commune_id)
+    }
+
+    /// The name of a commune by its id.
+    pub fn commune_name_of(&self, id: u32) -> &str {
+        self.commune_name(id)
+    }
+
+    /// The number of a walked house with its suffix, as the sheet shows it.
+    pub fn number_of(&self, h: &StreetHouse) -> String {
+        let _rules = crate::rules::scope(self.rules);
+        self.house_number(h.number, h.rep)
+    }
+
     /// The commune id of a walked house.
     pub fn house_commune(&self, h: &StreetHouse) -> u32 {
         self.street_meta(h.street_id).commune_id

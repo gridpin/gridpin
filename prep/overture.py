@@ -133,6 +133,9 @@ US_GREEN_DATASETS = (
     "us/la/city_of_new_orleans", "us/pa/lackawanna", "us/ga/clarke", "us/ca/napa", "us/ca/nevada",
     "us/wi/waupaca",
 )
+# The supplier renames a dataset without notice: "NAD" of the releases up to 2026-11 is "National Address Database" since
+# 2026-12-16.0 (same licence, resource and version). Both names mean the listed dataset; dataset_names() reads this map.
+DATASET_RENAMES = {"NAD": ("National Address Database",)}
 # The contour: 50 states and DC (address_levels[1].value); territories (VI, PR, ...) stay out.
 # CA: the release pinned by the owner and the three datasets of the Canadian rows
 # (count 2026-10-28: 11 579 915 / 5 342 381 / 23 975; every row has exactly one source).
@@ -604,6 +607,31 @@ def _sql_list(values) -> str:
     return ", ".join(f"'{value}'" for value in values)
 
 
+def dataset_names(datasets) -> tuple[str, ...]:
+    """The listed datasets under every name the supplier has given them (DATASET_RENAMES)."""
+    return tuple(n for d in datasets for n in (d, *DATASET_RENAMES.get(d, ())))
+
+
+def listed_datasets(cc: str) -> tuple[str, ...]:
+    """The datasets a country is built from, when it is built from a named list."""
+    return {"US": US_GREEN_DATASETS, "CA": CA_DATASETS, "MX": MX_DATASETS, "AU": AU_DATASETS, "PL": PL_DATASETS,
+            "NZ": NZ_DATASETS, "BE": BE_DATASETS, "CZ": CZ_DATASETS, "PT": PT_DATASETS}.get(cc.upper(), ())
+
+
+def assert_datasets_present(con, cc: str, s3: str) -> None:
+    """Stop when a listed dataset has no row in the release: a renamed or withdrawn source would otherwise just vanish
+    from the sheet (the renamed NAD took 80 of 100 million US rows with it, and the build went on)."""
+    datasets = listed_datasets(cc)
+    if not datasets:
+        return
+    found = {r[0] for r in con.execute(
+        f"SELECT DISTINCT sources[1].dataset FROM read_parquet('{s3}') WHERE country = '{cc.upper()}'").fetchall()}
+    missing = [d for d in datasets if not found & set(dataset_names((d,)))]
+    if missing:
+        raise SystemExit(f"STOP: {cc.upper()}: no rows from {', '.join(missing)}; datasets of the release: "
+                         f"{', '.join(sorted(str(f) for f in found)[:40])}")
+
+
 def create_src_sql(cc: str, s3: str) -> str:
     """One remote scan; DE retains lineage/state only in the temporary src table."""
     return "\n        CREATE TABLE src AS" + select_src_sql(cc, s3)
@@ -636,7 +664,7 @@ def select_src_sql(cc: str, s3: str) -> str:
         province = "coalesce(address_levels[1].value, '')"  # the state code
         evidence_columns = ""
         where_clause = (
-            f"country = 'US' AND sources[1].dataset IN ({_sql_list(US_GREEN_DATASETS)}) "
+            f"country = 'US' AND sources[1].dataset IN ({_sql_list(dataset_names(US_GREEN_DATASETS))}) "
             f"AND address_levels[1].value IN ({_sql_list(US_STATES)}) "
             "AND street IS NOT NULL AND number IS NOT NULL"
         )
@@ -1073,6 +1101,8 @@ def main(argv: list[str] | None = None) -> None:
 
     # network stage: fetch only the target country (pruned via row-group statistics)
     s3 = s3_for_release(release, cc)
+    if paid_release():  # a pinned free release was surveyed when it was pinned; a new one was not
+        assert_datasets_present(con, cc, s3)
     if cc == "BE":
         be_best.check_best()
         be_best.prepare(con, s3, BE_DATASETS)

@@ -68,16 +68,78 @@ pub struct Asked {
 
 /// Read `q` as the address path reads it (one traced query), and the town the line names.
 pub fn asked(idx: &Index, q: &str) -> Asked {
+    let line = town_line(idx, q);
+    let q = line.as_str();
     Asked {
         town: named_town(idx, q),
         ..reading(idx, q)
     }
 }
 
+/// The line the town is read from: opened as the search opens it, its place behind the address. Read as written, the
+/// house of "CH-8330 Pfäffikon, Barzloostrasse 10" was found and judged "no such number" (Switzerland, 22.12.2026: 145
+/// of 150 right addresses so written), and that of "…, 8864 Reichenburg, Schwyz" judged to stand in another town.
+fn town_line(idx: &Index, q: &str) -> String {
+    let opened = crate::query::line_opened(idx, q);
+    let opened = crate::query::line_of_one_street(idx, &opened).unwrap_or(opened);
+    place_behind(idx, &opened).unwrap_or(opened)
+}
+
+/// The line with its place, written first, moved behind the address: "75004 Paris, 37 Rue Sainte-Croix" ->
+/// "37 Rue Sainte-Croix, 75004 Paris". The first part is a postal code of four digits or more, whole or split ("110 00",
+/// "00-901"), and a town of the sheet; the last part is a street with its number at one end. As written, the code was
+/// read as the house asked for or the town was not read at all, and the house the search found was judged "no such
+/// number" or "wrong city" (19.12.2026: 250 of 281 right points of Belgium so written, 218 of 228 of Poland, 190 of
+/// 266 of France, 294 of 297 of Denmark). None for every other line.
+fn place_behind(idx: &Index, q: &str) -> Option<String> {
+    if let Some(line) = crate::query::postal_place_first_reordered(idx, q) {
+        return Some(line);
+    }
+    let (place, rest) = q.split_once(',')?;
+    let words: Vec<&str> = place.split_whitespace().collect();
+    let coded = words
+        .iter()
+        .take_while(|w| {
+            w.starts_with(|c: char| c.is_ascii_digit())
+                && w.chars().all(|c| c.is_ascii_digit() || c == '-')
+        })
+        .count();
+    let digits = words[..coded]
+        .iter()
+        .flat_map(|w| w.chars())
+        .filter(char::is_ascii_digit)
+        .count();
+    if coded > 2 || !(4..=8).contains(&digits) {
+        return None;
+    }
+    let town = normalize(&words[coded..].join(" "));
+    if !idx.names_commune(&town) {
+        return None;
+    }
+    // the part with the house: a word of three letters or more and a number of one to four digits at one end
+    let address: Vec<&str> = rest.split(',').next_back()?.split_whitespace().collect();
+    let number = |w: &&str| {
+        let n = w.chars().take_while(char::is_ascii_digit).count();
+        (1..=4).contains(&n)
+    };
+    let street = address
+        .iter()
+        .any(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 3);
+    (street && (address.first().is_some_and(number) || address.last().is_some_and(number)))
+        .then(|| format!("{}, {}", rest.trim(), place.trim()))
+}
+
 /// The postcode and house number of `q` as the address path reads them, without the town (`town: None`): for a
 /// caller that judges only the street and the number (the windows of `extract`), one query instead of two.
 pub fn reading(idx: &Index, q: &str) -> Asked {
-    let scope = crate::diagnosis::Scope::new();
+    // the floor goes first, as the cascade drops it: "Mejlgade 35B, 2. tv" asked for house 2, and the verdict of the
+    // house found was "no such number" (Denmark, 19.12.2026: 34 of 291 right points of a floor form)
+    // and so do the post office box and the flat after a slash ("Gartenstrasse 1b, Postfach 123": Switzerland,
+    // 22.12.2026, every right address with a letter in its number, 29 of 150)
+    let searched = crate::query::line_searched(idx, q);
+    let unfloored = crate::query::drop_floor(idx, &searched);
+    let q = unfloored.as_deref().unwrap_or(&searched);
+    let scope = crate::diagnosis::Scope::parse_only();
     let _ = idx.query(q, 1);
     let trace = scope.finish(0);
     let first = &trace["parsed"]["examples"][0];
@@ -169,6 +231,9 @@ pub fn named_town(idx: &Index, q: &str) -> Option<NamedTown> {
             ));
         }
     }
+    // a last segment that is a region of the sheet written in full ("Chicago, Illinois") opens the name of a town too
+    // (Illinois City): the segment before it says which is meant
+    let mut region_as_town: Option<NamedTown> = None;
     let mut unknown: Option<NamedTown> = None;
     for (i, s) in segments.iter().enumerate().skip(1).rev() {
         if crate::country_names::code_of(s).is_some() {
@@ -191,14 +256,28 @@ pub fn named_town(idx: &Index, q: &str) -> Option<NamedTown> {
         {
             let lead = words[..n].join(" ");
             let point = town_point(idx, &lead, &region);
-            return Some(known(lead, point));
+            let town = known(lead, point);
+            if i > 1 && region_as_town.is_none() && crate::query::names_region_of(idx, s) {
+                region_as_town = Some(town);
+                continue;
+            }
+            return Some(town);
         }
         // the start of communes' names ("paris" of "paris 2e arrondissement") or a town of the place table
         // ("beograd"): where the name answers as a town. Only for the whole name: the place table reads a longer
         // line loosely ("Oldenburg (Oldb)" answered in Vorpommern)
         let point = town_point(idx, &written, &region);
         if point.is_some() || idx.names_commune(&name) {
-            return Some(known(name, point));
+            let town = known(name, point);
+            if i > 1 && region_as_town.is_none() && crate::query::names_region_of(idx, s) {
+                region_as_town = Some(town);
+                continue;
+            }
+            return Some(town);
+        }
+        // "Kanton Bern", "Illinois": a region the sheet lists is no town
+        if crate::query::names_region_of(idx, s) {
+            continue;
         }
         unknown.get_or_insert(NamedTown {
             name,
@@ -207,7 +286,7 @@ pub fn named_town(idx: &Index, q: &str) -> Option<NamedTown> {
             elsewhere: false,
         });
     }
-    unknown
+    region_as_town.or(unknown)
 }
 
 thread_local! {
@@ -239,12 +318,14 @@ pub fn town_off_sheet(idx: &Index, q: &str) -> Option<NamedTown> {
         let words: Vec<&str> = name.split(' ').collect();
         if (1..=words.len()).any(|n| idx.has_commune(&words[..n].join(" ")))
             || idx.names_commune(&name)
+            || crate::query::names_municipality(idx, &name)
         {
             return None;
         }
     }
     READING_TOWN.with(|r| r.set(true));
-    let town = named_town(idx, q);
+    // the place written first ("3152 Mamishaus, Käsereistrasse 5, Kanton Bern") was taken for the address
+    let town = named_town(idx, &town_line(idx, q));
     READING_TOWN.with(|r| r.set(false));
     town.filter(|t| !t.on_sheet)
 }
@@ -309,14 +390,34 @@ pub fn field_verdicts(asked: Asked, h: &Hit) -> FieldVerdicts {
 /// Mitte) is in the city, not `replaced`. Every surface of the free engine (`exists`, `--with`,
 /// `format --out iso20022`, `explain`) reads this one.
 pub fn field_verdicts_in(idx: &Index, q: &str, asked: &Asked, h: &Hit) -> FieldVerdicts {
+    let line = town_line(idx, q);
     let mut v = field_verdicts_of(asked, h);
     // the districts of a city are close to it: the engine's own test reaches 25 km and takes Gornji Milanovac for
     // Čačak and Bačka Topola for Subotica (revision of 0.9.0)
     let close = asked.town.as_ref().is_none_or(|t| {
         t.at.is_none_or(|at| dist_km(at, (h.lat, h.lon)) <= DISTRICT_RADIUS_KM)
     });
-    if v.city == "replaced" && close && idx.hit_in_named_city_of_districts(q, h) == Some(true) {
+    if v.city == "replaced" && close && idx.hit_in_named_city_of_districts(&line, h) == Some(true) {
         v.city = "confirmed";
+    }
+    // a land-plot number is one number: written whole it is this house, another plot is another house
+    match crate::query::line_writes_plot_number(idx, &line, h) {
+        Some(true) => v.number = "confirmed",
+        Some(false) => v.number = "replaced",
+        None if v.number == "replaced"
+            && crate::query::line_writes_house_on_street(idx, &line, h) =>
+        {
+            v.number = "confirmed";
+        }
+        None => {}
+    }
+    // a sheet whose postal places are small and exact says itself whether the house is in a place the line names: the
+    // municipality holds it ("Käsereistrasse 5, Schwarzenburg" in Mamishaus), and 25 km around a town are not the town
+    // ("Buckstrasse 13, Kirchdorf AG" was judged to stand in Koblenz; Switzerland, 23.12.2026)
+    match crate::query::line_names_place_of(idx, &line, h) {
+        Some(true) if matches!(v.city, "replaced" | "unresolved") => v.city = "confirmed",
+        Some(false) if !h.flags.contains(&"pc_exact") => v.city = "replaced",
+        _ => {}
     }
     v
 }

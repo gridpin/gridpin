@@ -33,4 +33,4 @@ The same server answers Nominatim's `/reverse`, so software that expects Nominat
 
 ## Coverage
 
-Sixteen countries: Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Poland, Portugal, Serbia, Spain and the United States. Outside them, a city-level library such as `reverse_geocoder` is the simpler choice.
+Twenty-one countries: Australia, Austria, Belgium, Brazil, Canada, Czechia, Denmark, Finland, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Norway, Poland, Portugal, Serbia, Spain, Switzerland and the United States. Outside them, a city-level library such as `reverse_geocoder` is the simpler choice.

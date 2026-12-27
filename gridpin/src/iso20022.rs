@@ -455,7 +455,7 @@ pub fn build(idx: &Index, q: &str, h: Option<&Hit>) -> Outcome {
         return none(vec!["country_unknown".into()], exists);
     };
     let v = field_verdicts_in(idx, q, &a, h);
-    let unit = crate::extras::unit_of(q);
+    let unit = crate::extras::unit_in(idx, q);
     let po_box = po_box_of(q);
     if po_box.is_some() {
         checks.push("po_box".into());

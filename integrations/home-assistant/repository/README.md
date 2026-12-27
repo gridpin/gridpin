@@ -9,10 +9,10 @@ A sensor per device tracker whose state is its street address. The address comes
 
 ## You need a server
 
-GridPin answers from one file per country. Files exist for Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico,
-the Netherlands, New Zealand, Poland, Portugal, Serbia, Spain and the United States.
+GridPin answers from one file per country. Files exist for Australia, Austria, Belgium, Brazil, Canada, Czechia, Denmark, Finland, France, Germany, Italy, Mexico,
+the Netherlands, New Zealand, Norway, Poland, Portugal, Serbia, Spain, Switzerland and the United States.
 
-With Docker, on any machine of your network (the tag is the country: `au be br ca cz de es fr it mx nl nz pl pt rs us`; the
+With Docker, on any machine of your network (the tag is the country: `at au be br ca ch cz de dk es fi fr it mx nl no nz pl pt rs us`; the
 image is linux/amd64):
 
 ```bash

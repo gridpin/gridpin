@@ -95,6 +95,11 @@ def test_anticipated_error_reaches_the_model_verbatim(app):
     assert "br (Brazil)" in text
 
 
+def test_instructions_name_the_real_range_of_sheet_sizes():
+    sizes = [round(s.size / 1e6) for s in server.sheets.SHEETS.values()]
+    assert f"({min(sizes)}-{max(sizes):,} MB, verified" in server.INSTRUCTIONS
+
+
 def test_instructions_name_every_country_and_the_offline_promise():
     text = server.INSTRUCTIONS
     assert "no query leaves the machine" in text

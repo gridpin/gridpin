@@ -993,6 +993,125 @@ fn country_sheet(dir: &Path, cc: &str, rows: &str, rules: Option<&str>) -> PathB
     bin
 }
 
+/// The answers of `rows` (JSON objects) by the JSONL of `gridpin batch` and by `POST /v1/geocode`, one candidate each.
+fn both_ways(dir: &Path, bin: &Path, rows: &[String]) -> [Vec<serde_json::Value>; 2] {
+    let s = Server::start(bin, &[]);
+    let (status, body) = s.post(
+        "/v1/geocode",
+        &format!(r#"{{"queries": [{}]}}"#, rows.join(",")),
+    );
+    assert_eq!(status, 200, "{body}");
+    let served: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let (input, output) = (dir.join("in.jsonl"), dir.join("out.jsonl"));
+    std::fs::write(&input, rows.join("\n") + "\n").unwrap();
+    let out = Command::new(BIN)
+        .args(["batch", bin.to_str().unwrap()])
+        .args([&input, &output])
+        .args(["-k", "1"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let batch = std::fs::read_to_string(&output)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()["results"][0].clone())
+        .collect();
+    let served = served["results"].as_array().unwrap();
+    [batch, served.iter().map(|r| r[0].clone()).collect()]
+}
+
+/// One address gets one answer whichever way its fields come. JSONL read the fields alone: a number left in `street`
+/// was no answer (11 of 300 United States addresses, 278 by the server, 17.12.2026).
+#[test]
+fn jsonl_fields_are_read_as_the_server_reads_them() {
+    let (dir, bin) = sheet("jsonl-fields");
+    let rows = [
+        r#"{"street": "1 rue a", "city": "ville"}"#,
+        r#"{"street": "1 rue a ville"}"#,
+        r#"{"street": "Rue A", "number": 1, "city": "Ville", "postcode": 10000}"#,
+        r#"{"street": "no such street", "city": "Ville"}"#,
+    ]
+    .map(String::from);
+    let [batch, served] = both_ways(&dir, &bin, &rows);
+    assert_eq!(batch, served);
+    for hit in &batch[..3] {
+        assert_eq!(hit["precision"], "house", "{hit}");
+        assert_eq!(hit["housenumber"], "1", "{hit}");
+    }
+}
+
+/// "Batorego, 23, 43-100 Tychy": set off by a comma, the number was lost and the first digits of the Polish postcode
+/// read as the door (43 Batorego). The line is written as the post of the sheet's country writes it.
+#[test]
+fn the_number_field_is_not_lost_to_the_first_digits_of_a_polish_postcode() {
+    if !Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../rules/pl")
+        .is_dir()
+    {
+        eprintln!("skipped: no rules/pl in this tree (it is not part of the public export)");
+        return;
+    }
+    let dir = Scratch::dir("serve-number-comma");
+    let rows = "stefana batorego,001,tychy,43100,23,,18.9900,50.1100,Stefana Batorego,Tychy\n\
+                stefana batorego,001,tychy,43100,43,,18.9950,50.1150,Stefana Batorego,Tychy\n";
+    let bin = country_sheet(&dir, "pl", rows, Some("pl"));
+    let asked = [String::from(
+        r#"{"street": "Batorego", "number": "23", "city": "Tychy", "postcode": "43-100"}"#,
+    )];
+    for hits in both_ways(&dir, &bin, &asked) {
+        assert_eq!(hits[0]["housenumber"], "23", "{}", hits[0]);
+    }
+}
+
+/// `state` and `zip` were dropped without a word by `POST /v1/geocode` and by the JSONL of `gridpin batch`, which did
+/// not read `region` either: "100 Main St, Springfield" with `state: OR` was answered elsewhere (17.12.2026).
+#[test]
+fn state_town_and_zip_are_read_in_json_as_region_city_and_postcode() {
+    let rules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../rules");
+    if !rules.join("us").is_dir() {
+        eprintln!("skipped: no rules/us in this tree (it is not part of the public export)");
+        return;
+    }
+    let dir = Scratch::dir("serve-json-names");
+    let us = country_sheet(
+        &dir,
+        "us",
+        "main street,001,springfield,62701,100,,-89.6500,39.8000,Main Street,Springfield\n\
+         main street,002,springfield,97477,100,,-123.0245,44.0465,Main Street,Springfield\n",
+        Some("us"),
+    );
+    let row = |rest: &str| format!(r#"{{"street": "Main Street", "housenumber": 100{rest}}}"#);
+    let rows = [
+        row(r#", "city": "Springfield", "region": "OR""#),
+        row(r#", "city": "Springfield", "state": "OR""#),
+        row(r#", "Town": "Springfield", "State": "Oregon""#),
+        row(r#", "town": "Springfield", "province": "OR""#),
+        row(r#", "city": "Springfield", "zip": 97477"#),
+        row(r#", "town": "Springfield", "Zip Code": "97477""#),
+        row(r#", "city": "Springfield", "region": "IL", "state": "OR""#),
+        row(r#", "city": "Springfield""#),
+        row(r#", "city": "Springfield", "state": "active""#),
+    ];
+    let [batch, served] = both_ways(&dir, &us, &rows);
+    assert_eq!(batch, served);
+    for (i, want) in [
+        "97477", "97477", "97477", "97477", "97477", "97477", "62701",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let hit = &batch[i];
+        assert_eq!(hit["precision"], "house", "{}: {hit}", rows[i]);
+        assert_eq!(hit["postcode"], *want, "{}: {hit}", rows[i]);
+    }
+    // a `state` that is no place changes nothing
+    assert_eq!(batch[8], batch[7]);
+}
+
 const RS_ROWS: &str = "ulica b,002,grad,21000,1,,19.84,45.25,Ulica B,Grad\nulica b,002,grad,21000,3,,19.841,45.25,Ulica B,Grad\n";
 
 /// Revision 0.9.0 (11.11.2026): every path of a server of several sheets asks the sheet it chose and signs the answer

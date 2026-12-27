@@ -34,20 +34,18 @@ def main(argv=None):
     from duck import cap_spill
 
     con = cap_spill(duckdb.connect())
-    # the extract of the free places layer (prep/overture_places_layer.py) has no operating_status: it keeps every place
-    #; the filter applies only where the column is there, and the run says which it was
-    columns = {r[0] for r in con.execute("DESCRIBE SELECT * FROM read_parquet(?)", [a.parquet]).fetchall()}
-    open_only = "AND coalesce(operating_status, 'open') = 'open'" if "operating_status" in columns else ""
+    # places closed for good or for a time are not "the nearest bank" of anyone: an extract that cannot tell them is refused
+    from overture_places_layer import require_status
+
+    require_status(con, a.parquet)
     rows = con.execute(
-        f"""SELECT name_primary, lat, lon, coalesce(nullif(locality, ''), ?) AS grp, coalesce(brand_name, '') AS brand,
+        """SELECT name_primary, lat, lon, coalesce(nullif(locality, ''), ?) AS grp, coalesce(brand_name, '') AS brand,
                   coalesce(categorie, '') AS cat
            FROM read_parquet(?) WHERE confidence >= ? AND length(name_primary) BETWEEN 2 AND 120
-             {open_only}
+             AND coalesce(operating_status, 'open') = 'open'
            ORDER BY grp, confidence DESC, name_primary""",
         [a.cc.upper(), a.parquet, a.min_confidence],
     ).fetchall()
-    if not open_only:
-        print("the extract has no operating_status: closed places are not filtered out", file=sys.stderr)
     cc = a.cc.lower()
     with open(out / f"{cc}_poi_places.csv", "w", newline="") as f:
         w = csv.writer(f)

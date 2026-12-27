@@ -13,11 +13,13 @@ from mcp.types import ToolAnnotations
 
 from . import __version__, sheets, tools
 
+_SIZES = sorted(round(s.size / 1e6) for s in sheets.SHEETS.values())
+
 INSTRUCTIONS = f"""\
 GridPin geocodes addresses offline from one data file per country ("sheet").
 Countries in release {sheets.RELEASE}: {", ".join(f"{s.code} ({s.name})" for s in sheets.SHEETS.values())}.
 Workflow: call list_countries; if the country is not downloaded, call download_sheet once
-(32-677 MB, verified against the signed release); then geocode, reverse or batch.
+({_SIZES[0]}-{_SIZES[-1]:,} MB, verified against the signed release); then geocode, reverse or batch.
 No API key, no rate limit, and no query leaves the machine. Results carry precision
 (house, interp, street, city, ...), confidence and weak; weak is true when the engine itself says
 the answer needs a check before use. Treat street- or city-level results as approximate.

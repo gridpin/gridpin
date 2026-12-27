@@ -1,32 +1,37 @@
 #!/bin/bash
-# <UDF name="GRIDPIN_COUNTRY" label="Country of the address file (GridPin answers only for this country)" oneOf="au,be,br,ca,cz,de,es,fr,it,mx,nl,nz,pl,pt,rs,us" default="rs" />
+# <UDF name="GRIDPIN_COUNTRY" label="Country of the address file (GridPin answers only for this country)" oneOf="at,au,be,br,ca,ch,cz,de,dk,es,fi,fr,it,mx,nl,no,nz,pl,pt,rs,us" default="rs" />
 # <UDF name="GRIDPIN_PORT" label="Port on 127.0.0.1 (the server is not reachable from the internet)" default="8080" />
 #
 # GridPin offline geocoder: one country's address file and the GridPin server in Docker, listening on 127.0.0.1 only.
-# Countries: Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, Netherlands, New Zealand,
-# Poland, Portugal, Serbia, Spain, United States. For addresses in other countries there are no answers.
+# Countries: Australia, Austria, Belgium, Brazil, Canada, Czechia, Denmark, Finland, France, Germany, Italy, Mexico, Netherlands, New Zealand, Norway,
+# Poland, Portugal, Serbia, Spain, Switzerland, United States. For addresses in other countries there are no answers.
 # Tested image: Ubuntu 24.04 LTS (also Debian 12+ and Ubuntu 22.04+ with apt). Runs as root on the first boot.
 # Nothing is sent anywhere but the image download from ghcr.io; the server has no telemetry and no account.
 # Source and help: https://github.com/gridpin/gridpin/tree/main/docker/public  ·  contact@gridpin.dev
 set -euo pipefail
 exec > >(tee -a /var/log/gridpin-stackscript.log) 2>&1
 
-VERSION=0.13.0
+VERSION=0.14.0
 COUNTRY=${GRIDPIN_COUNTRY:-rs}
 PORT=${GRIDPIN_PORT:-8080}
 IMAGE="ghcr.io/gridpin/gridpin:$COUNTRY-$VERSION"
 # Memory the server wants for each country's file, in MB (the file stays in memory).
-MEMORY='au 278
+MEMORY='at 168
+au 278
 be 200
 br 903
 ca 337
+ch 179
 cz 188
 de 421
+dk 181
 es 341
+fi 185
 fr 546
 it 411
 mx 307
 nl 247
+no 169
 nz 162
 pl 250
 pt 208

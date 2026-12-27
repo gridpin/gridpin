@@ -314,8 +314,33 @@ fn split_columns_find_the_door_and_keep_the_input_columns() {
 }
 
 #[test]
+fn plain_column_names_answer_as_the_same_fields_written_in_full() {
+    // `--columns "Street,City,State"` was refused: "unknown field state" (17.12.2026)
+    let (dir, bin) = sheet("fields-plain");
+    let (header, row) = ("id,Street,Town,State,Zip Code", "7,1 Rue A,Ville,X,10000");
+    let plain = columns_row(&bin, &dir, header, row, "Street,Town,State,Zip Code");
+    let full = "street=Street,city=Town,region=State,postcode=Zip Code";
+    assert_eq!(field(&plain, "gp_precision"), "house");
+    assert_eq!(plain, columns_row(&bin, &dir, header, row, full));
+}
+
+#[test]
+fn a_refused_list_of_columns_writes_nothing_and_names_the_command_that_works() {
+    let (dir, bin) = sheet("fields-hint");
+    let input = dir.join("a.csv");
+    std::fs::write(&input, "Address,City\n1 rue a,ville\n").unwrap();
+    let output = dir.join("o.csv");
+    let out = batch(&bin, &input, &output, &["--columns", "Address,City"]);
+    assert!(!out.status.success());
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(said.contains("--column \"Address,City\""), "{said}");
+    assert!(!output.exists());
+    ok(&batch(&bin, &input, &output, &["--column", "Address,City"]));
+}
+
+#[test]
 fn a_street_cell_the_field_reading_cannot_use_is_answered_by_the_joined_line() {
-    // "1 rue a ville" names no street of the sheet as a field (JSONL: empty), the same text as a
+    // "1 rue a ville" names no street of the sheet as a field, the same text as a
     // line finds the house. Without the second step of query_fields_cascade this row stays empty.
     let (dir, bin) = sheet("fields-line");
     let row = columns_row(&bin, &dir, "Street", "1 rue a ville", "street=Street");
@@ -991,4 +1016,114 @@ fn resume_keeps_the_answered_rows_when_a_line_is_bad_and_refuses_a_longer_partia
     );
     assert_eq!(std::fs::read_to_string(&p3).unwrap(), full);
     assert!(!out3.exists());
+}
+
+#[test]
+fn a_list_of_addresses_is_answered_line_by_line() {
+    let (dir, bin) = sheet("list");
+    let input = dir.join("a.txt");
+    // a BOM, CRLF, blank lines, a quoted line and commas: every line that is not blank is one address
+    std::fs::write(
+        &input,
+        "\u{feff}rue a 1, ville\r\n\r\n   \r\n\"rue a 1, 10000 ville\"\r\nzzzz qqqq",
+    )
+    .unwrap();
+    let output = dir.join("out.csv");
+    ok(&batch(&bin, &input, &output, &[]));
+    let (head, rows) = read_table(&output, b',');
+    let mut want = vec!["address".to_string()];
+    want.extend(GP.map(String::from));
+    assert_eq!(head, want);
+    let asked: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+    assert_eq!(
+        asked,
+        ["rue a 1, ville", "rue a 1, 10000 ville", "zzzz qqqq"]
+    );
+    assert_answers(&bin, &head, &rows[0], "rue a 1, ville");
+    assert_answers(&bin, &head, &rows[1], "rue a 1, 10000 ville");
+    assert_eq!(cell(&head, &rows[2], "gp_match_status"), "U");
+
+    // the same lines under .csv: refused with the way out in the message, read when told
+    let table = dir.join("a.csv");
+    std::fs::write(&table, "rue a 1, ville\nrue a 1, 10000 ville\nzzzz qqqq\n").unwrap();
+    let again = dir.join("again.csv");
+    let refused = batch(&bin, &table, &again, &[]);
+    assert!(!refused.status.success());
+    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(
+        said.contains("--format list") && said.contains("--no-header"),
+        "{said}"
+    );
+    ok(&batch(&bin, &table, &again, &["--format", "list"]));
+    assert_eq!(
+        std::fs::read(&output).unwrap(),
+        std::fs::read(&again).unwrap()
+    );
+
+    // a quote inside a line is a letter like any other: an unclosed one does not swallow the lines below
+    let quotes = ["\"rue a\" 1, ville", "\"rue a 1, ville", "rue a 1, ville"];
+    std::fs::write(&input, quotes.join("\n")).unwrap();
+    ok(&batch(&bin, &input, &output, &[]));
+    let (_, rows) = read_table(&output, b',');
+    let asked: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+    assert_eq!(asked, quotes);
+
+    // a list may carry the name of its one column; that line is no address
+    std::fs::write(&input, "Address\nrue a 1, ville\n").unwrap();
+    ok(&batch(&bin, &input, &output, &[]));
+    let (head, rows) = read_table(&output, b',');
+    assert_eq!((head[0].as_str(), rows.len()), ("Address", 1));
+
+    let mixed = batch(&bin, &input, &output, &["--column", "Address"]);
+    assert!(String::from_utf8_lossy(&mixed.stderr).contains("a list is one address per line"));
+}
+
+#[test]
+fn a_txt_of_json_stays_jsonl_and_one_of_tabs_is_asked_about() {
+    let (dir, bin) = sheet("txt");
+    let input = dir.join("a.txt");
+    std::fs::write(&input, "{\"q\": \"rue a 1 ville\"}\n").unwrap();
+    let output = dir.join("out");
+    ok(&batch(&bin, &input, &output, &[]));
+    assert!(std::fs::read_to_string(&output)
+        .unwrap()
+        .starts_with("{\"results\":["));
+    std::fs::write(&input, "id\taddress\n7\true a 1 ville\n").unwrap();
+    let asked = batch(&bin, &input, &output, &[]);
+    assert!(!asked.status.success());
+    assert!(String::from_utf8_lossy(&asked.stderr).contains("--format tsv"));
+}
+
+#[test]
+fn a_table_without_a_header_keeps_its_first_row_and_names_columns_by_number() {
+    let (dir, bin) = sheet("no-header");
+    let input = dir.join("a.csv");
+    std::fs::write(&input, "7,rue a,1,ville\n8,rue a,1,ville\n").unwrap();
+    let output = dir.join("out.csv");
+    ok(&batch(
+        &bin,
+        &input,
+        &output,
+        &["--no-header", "--column", "2,3,4"],
+    ));
+    let (head, rows) = read_table(&output, b',');
+    assert_eq!(head[..4], ["Column 1", "Column 2", "Column 3", "Column 4"]);
+    let ids: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+    assert_eq!(ids, ["7", "8"]);
+    assert_answers(&bin, &head, &rows[0], "rue a, 1, ville");
+    ok(&batch(
+        &bin,
+        &input,
+        &output,
+        &["--no-header", "--columns", "street=2,number=3,city=4"],
+    ));
+    let (head, rows) = read_table(&output, b',');
+    assert_eq!(cell(&head, &rows[0], "gp_housenumber"), "1");
+    for wrong in ["5", "0"] {
+        let out = batch(&bin, &input, &output, &["--no-header", "--column", wrong]);
+        assert!(String::from_utf8_lossy(&out.stderr).contains("the file has 4"));
+    }
+    // with a header a number is a name like any other
+    let out = batch(&bin, &input, &output, &["--column", "2"]);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no column \"2\""));
 }

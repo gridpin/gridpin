@@ -100,7 +100,8 @@ pub fn names_place(query: &str, h: &Hit) -> bool {
 
 /// The suffix written right after house number `number` in the line: a letter glued to it ("6B", "1a") or a word of
 /// the suffix set glued or spaced ("14ter", "14 bis"); empty when the line writes the number bare. A lone letter after
-/// a space is not taken: in "100 N Holliday St" it is a direction. Two lines whose answers share a number but not this
+/// a space is taken only when `number`, as the sheet answered it, carries that letter ("Chemin 1 a" answered "1a"): in
+/// "100 N Holliday St" it is a direction. Two lines whose answers share a number but not this
 /// suffix name two doors: the sheet without "14ter" answers house 14, and "14ter place Gambetta" and "14 place Gambetta"
 /// were one house (29.11.2026, check of `dedupe --lenient`, Bordeaux).
 pub fn written_suffix(query: &str, number: &str) -> String {
@@ -134,7 +135,14 @@ pub fn written_suffix(query: &str, number: &str) -> String {
             .chars()
             .take_while(|c| c.is_alphabetic())
             .collect();
-        return if WORDS.contains(&spaced.as_str()) {
+        // "1 a" and "1a" were two doors: none of 60 right pairs of Switzerland so written was one house (23.12.2026)
+        let own: String = number[digits.len()..]
+            .to_lowercase()
+            .chars()
+            .take_while(|c| c.is_alphabetic())
+            .collect();
+        let letter = spaced.chars().count() == 1 && spaced == own;
+        return if letter || WORDS.contains(&spaced.as_str()) {
             spaced
         } else {
             String::new()
@@ -146,12 +154,22 @@ pub fn written_suffix(query: &str, number: &str) -> String {
 /// The suffix the line writes after its own house number: the number the parse read ("4B" when the nearest door
 /// answers "2k"; "277b" when the answer took "1ere" for a number), the answer's when the parse read none.
 fn suffix_of(r: &Reading, h: &Hit) -> String {
-    let number = r
-        .house_number
-        .map(|n| n.to_string())
-        .or_else(|| h.housenumber.clone())
-        .unwrap_or_default();
+    // a line that opens with its postal code is read with the code as the house ("1040 Echallens, Chemin 1a")
+    let read = r.house_number.map(|n| n.to_string());
+    let read = read.filter(|n| *n != h.postcode);
+    let answered = h.housenumber.clone().filter(|number| {
+        let digits = number.trim_end_matches(|c: char| !c.is_ascii_digit());
+        read.as_deref().is_none_or(|n| n == digits)
+    });
+    let number = answered.or(read).unwrap_or_default();
     written_suffix(&r.query, &number)
+}
+
+/// On a sheet whose postal places are small and exact the line names another place than the answer's, and no code of it:
+/// "Chemin des Baumettes 2.1, 1072 Forel (Lavaux)" was the house of Prilly (Switzerland, 23.12.2026: 12 of 240 pairs).
+fn elsewhere(addr: &Index, query: &str, h: &Hit) -> bool {
+    !h.flags.contains(&"pc_exact")
+        && crate::query::line_names_place_of(addr, query, h) == Some(false)
 }
 
 /// One reading per line: the first hypothesis and the top answer of the address cascade.
@@ -175,7 +193,7 @@ pub fn read(addr: &Index, poi: Option<&Index>, query: &str) -> Reading {
             .and_then(|v| u32::try_from(v).ok()),
         place: answer
             .as_ref()
-            .map(|h| addr.one_commune() || names_place(query, h)),
+            .map(|h| addr.one_commune() || (names_place(query, h) && !elsewhere(addr, query, h))),
         answer,
     }
 }
@@ -617,9 +635,37 @@ mod tests {
             ("140b Main St", "14", ""),
             ("14ter place Gambetta", "4", ""),
             ("Rue Joseph Wauters 1A, 7321 Blaton", "1A", "a"),
+            // the letter the sheet answered, written apart; another letter is a word of the line
+            ("Chemin de la Robellaz 1 a, 1040 Echallens", "1a", "a"),
+            ("Chemin de la Robellaz 1 A, 1040 Echallens", "1a", "a"),
+            ("Chemin de la Robellaz 1 b, 1040 Echallens", "1a", ""),
+            ("Chemin de la Robellaz 1 a, 1040 Echallens", "1", ""),
         ] {
             assert_eq!(written_suffix(line, number), want, "{line} / {number}");
         }
+    }
+
+    #[test]
+    fn a_door_is_one_house_with_its_letter_apart_or_its_postal_code_first() {
+        // none of 60 right pairs "1a" and "1 a" was one house, 6 of 60 with the code first were two (23.12.2026)
+        let pair = |q: &str, number: u32| Reading {
+            query: q.into(),
+            ..reading(
+                Some(Hit {
+                    postcode: "1040".into(),
+                    ..hit("Chemin", Some("1a"), "Echallens", "house", 0.95)
+                }),
+                "chemin echallens",
+                Some(number),
+                None,
+            )
+        };
+        let door = pair("Chemin 1a, 1040 Echallens", 1);
+        let level = |b: Reading| decide(door.clone(), b).level;
+        assert_eq!(level(pair("Chemin 1 a, 1040 Echallens", 1)), "house");
+        assert_eq!(level(pair("1040 Echallens, Chemin 1a", 1040)), "house");
+        assert_eq!(level(pair("Chemin 1, 1040 Echallens", 1)), "street");
+        assert_eq!(level(pair("Chemin 1ter, 1040 Echallens", 1)), "street");
     }
 
     #[test]

@@ -10,7 +10,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-RELEASE = "v0.13.0"
+RELEASE = "v0.14.0"
 BASE_URL = "https://dl.gridpin.dev"
 CHUNK = 1 << 20
 DISK_MARGIN = 512 << 20
@@ -60,10 +60,20 @@ SHEETS = {
               "d1918f73bba4d6f365d25e0abef7c9f3e7efba848d38c14a52c32696f1a1e2af"),  # pragma: allowlist secret (sha256 of a public file)
         Sheet("be", "Belgium", "belgium.bin", 62069503,
               "5457fa289ee9d0918ba7786ca635db3123e0be2290d1f83aa35cdf57d3e7bab5"),  # pragma: allowlist secret (sha256 of a public file)
-        Sheet("cz", "Czechia", "czechia.bin", 51774883,
-              "1c9cb0028a682ee8ea321a02ea71702d3ac4f25d5652b24dec90a367f5b5ae1c"),  # pragma: allowlist secret (sha256 of a public file)
+        Sheet("cz", "Czechia", "czechia.bin", 51774905,
+              "ca38e157a3ef9cc5a7886170f4ed0e577f1d2fb8f225c01f41537ef857ba56e8"),  # pragma: allowlist secret (sha256 of a public file)
         Sheet("pt", "Portugal", "portugal.bin", 69848417,
               "7ee5d8e52c8fc70e66dc166fcfea503769e1abe3d31906f59e1cf568bffb4412"),  # pragma: allowlist secret (sha256 of a public file)
+        Sheet("dk", "Denmark", "denmark.bin", 46147772,
+              "5292c322b738702a26b3d9cdac4342dd3eae3dc853cc813afd2c6cbdd17da2bf"),  # pragma: allowlist secret (sha256 of a public file)
+        Sheet("ch", "Switzerland", "switzerland.bin", 44096543,
+              "6c4e826a341d575ea38e092a3d71cc2074133b5d755c008c2ea568cc56932295"),  # pragma: allowlist secret (sha256 of a public file)
+        Sheet("no", "Norway", "norway.bin", 35434739,
+              "268c75d499cc672fbc36cd839cd9befb24110dd3bffc8eee01dabf3fdf038f99"),  # pragma: allowlist secret (sha256 of a public file)
+        Sheet("fi", "Finland", "finland.bin", 49665691,
+              "9f995217533b1846f8f8ef4f26c6a0ef9dc7932b1c404a4c1676b17ec0c03c1d"),  # pragma: allowlist secret (sha256 of a public file)
+        Sheet("at", "Austria", "austria.bin", 34940472,
+              "ccdc14900097f31a464c016beca8584bd8de76250c7abcb1e3b273fba5c41a54"),  # pragma: allowlist secret (sha256 of a public file)
     )
 }
 CODES = list(SHEETS)

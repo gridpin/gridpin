@@ -184,7 +184,7 @@ def attestation_problems(directory: pathlib.Path, listed: dict[str, str],
     return problems
 
 
-CURRENT_RELEASE = "v0.13.0"
+CURRENT_RELEASE = "v0.14.0"
 # Changed only by the publication step, together with the site country row.
 PUBLISHED_RELEASE = "v0.13.0"
 # One catalogue for the standalone verifier and the private release tools.
@@ -252,6 +252,16 @@ RELEASE_COMPOSITIONS["v0.13.0"] = RELEASE_COMPOSITIONS["v0.12.0"] + (
     ("portugal.bin", "pt.bin", "pt", "addresses", "pt"),
     ("pt_poi.bin", "pt_poi.bin", "pt", "poi", "pt-poi"),
 )
+# 0.14.0: Denmark, Switzerland, Norway, Finland and Austria join with their places layers. czechia.bin is rebuilt with one
+# more rule (owner 2026-12-24); the places layers of the earlier countries are rebuilt without permanently closed places
+# (owner 2026-12-16); the other address sheets and the world sheet keep their bytes.
+RELEASE_COMPOSITIONS["v0.14.0"] = RELEASE_COMPOSITIONS["v0.13.0"] + (
+    ("denmark.bin", "dk.bin", "dk", "addresses", "dk"),
+    ("switzerland.bin", "ch.bin", "ch", "addresses", "ch"),
+    ("norway.bin", "no.bin", "no", "addresses", "no"),
+    ("finland.bin", "fi.bin", "fi", "addresses", "fi"),
+    ("austria.bin", "at.bin", "at", "addresses", "at"),
+) + tuple((f"{cc}_poi.bin", f"{cc}_poi.bin", cc, "poi", f"{cc}-poi") for cc in ("dk", "ch", "no", "fi", "at"))
 LEGACY_RELEASE_BINDINGS = {
     "inputs-2026-08-15.manifest.json": "v0.1.0",
     "inputs-2026-08-18.manifest.json": "v0.1.0",

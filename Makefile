@@ -1,6 +1,7 @@
 # gridpin build targets. One country per command: make fr / make nl / make it / make rs / make es
 # Tiny end-to-end example + public smoke test: make mc && make smoke
 BIN=gridpin/target/release/gridpin
+comma := ,
 # Private lab targets (quality bench, training, scrapes) live in Makefile.lab,
 # which is not part of the public repository. -include keeps the monorepo working.
 -include Makefile.lab
@@ -14,7 +15,7 @@ GEONAMES_MX=data/geonames_mx.txt
 # All recipes are phony (not files). Without this, a file named like a target (e.g. `smoke`)
 # in the working dir makes `make` consider the target up to date and silently skip the recipe — which
 # let the release check skip its provenance verification.
-.PHONY: home-assistant-venv test-home-assistant spark-venv test-spark orchestrators-venv test-orchestrators test-java test-node-red photos-venv test-photos address-check-venv test-address-check test-libreoffice engine bindings duckdb-ext third-party-licenses fr nl it rs es br us mx au pl nz de de-recovery de-recovery-attempt-3 de-regress de-regress-dirty fr-poi poi mc smoke test test-py test-duckdb test-node langchain-venv test-langchain test-qgis qgis-plugin-zip be cz pt http public-bench-contract public-bench
+.PHONY: home-assistant-venv test-home-assistant spark-venv test-spark orchestrators-venv test-orchestrators test-java test-node-red photos-venv test-photos address-check-venv test-address-check test-libreoffice engine bindings duckdb-ext third-party-licenses fr nl it rs es br us mx au pl nz de de-recovery de-recovery-attempt-3 de-regress de-regress-dirty fr-poi poi mc smoke test test-py test-duckdb test-node langchain-venv test-langchain test-qgis qgis-plugin-zip be cz pt dk ch at no fi http public-bench-contract public-bench
 
 engine:
 	cargo build --release --manifest-path gridpin/Cargo.toml
@@ -352,12 +353,66 @@ cz: engine
 	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_cz.csv.gz data/cz.bin $(MODELS) --meta data/cz_manifest.json
 
 pt: RULES=$(if $(wildcard rules),--rules rules/pt,)
-# CAOP 2025 of DGT is the second input (prep/pt_bnm.py); GRIDPIN_PT_LAYOUT picks the street-key layout (a, b, k, n2).
+# CAOP 2025 of DGT is the second input (prep/pt_bnm.py); GRIDPIN_PT_LAYOUT picks the street-key layout (a, b, k, n2);
+# the released sheet is layout b, so the recipe names it (prep/pt_bnm.py alone defaults to a).
 pt: engine
-	nice -n 19 python3 prep/overture.py PT
+	GRIDPIN_PT_LAYOUT=$${GRIDPIN_PT_LAYOUT:-b} nice -n 19 python3 prep/overture.py PT
 	GRIDPIN_MEM=3GB nice -n 19 python3 prep/export_build.py data/pt_norm.parquet data/build_pt.csv.gz
 	$(if $(wildcard rules),python3 prep/pt_rules.py,)
 	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_pt.csv.gz data/pt.bin $(MODELS) --meta data/pt_manifest.json
+
+dk: RULES=$(if $(wildcard rules),--rules rules/dk,)
+# Denmark is built from the address register DAR itself (data/dk_dar, not Overture); GRIDPIN_DK_LAYOUT picks the layout.
+dk: engine
+	nice -n 19 python3 prep/dk_dar.py
+	GRIDPIN_MEM=3GB nice -n 19 python3 prep/export_build.py data/dk_norm.parquet data/build_dk.csv.gz
+	$(if $(wildcard rules),python3 prep/unfolded_words.py data/build_dk.csv.gz eval/reference/dk/unfolded_words.tsv.gz --letters ø=oe$(comma)æ=ae --letters ø=o$(comma)æ=ae,)
+	$(if $(wildcard rules),python3 prep/dk_rules.py,)
+	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_dk.csv.gz data/dk.bin $(MODELS) --meta data/dk_manifest.json
+
+ch: RULES=$(if $(wildcard rules),--rules rules/ch,)
+# Switzerland is built from the official address register itself (data/ch_gebadr, not Overture); GRIDPIN_CH_LAYOUT picks the layout.
+ch: engine
+	nice -n 19 python3 prep/ch_gebadr.py
+	GRIDPIN_MEM=3GB nice -n 19 python3 prep/export_build.py data/ch_norm.parquet data/build_ch.csv.gz
+	$(if $(wildcard rules),python3 prep/unfolded_words.py data/build_ch.csv.gz eval/reference/ch/unfolded_words.tsv.gz --shown ü=ue$(comma)ä=ae$(comma)ö=oe,)
+	$(if $(wildcard rules),nice -n 19 python3 prep/ch_town_parts.py,)
+	$(if $(wildcard rules),python3 prep/ch_rules.py,)
+	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_ch.csv.gz data/ch.bin $(MODELS) --meta data/ch_manifest.json
+
+at: RULES=$(if $(wildcard rules),--rules rules/at,)
+# Austria is built from the official address register itself (data/at_adrreg, not Overture); GRIDPIN_AT_LAYOUT picks the layout.
+at: engine
+	nice -n 19 python3 prep/at_adrreg.py
+	GRIDPIN_MEM=3GB nice -n 19 python3 prep/export_build.py data/at_norm.parquet data/build_at.csv.gz
+	$(if $(wildcard rules),python3 prep/unfolded_words.py data/build_at.csv.gz eval/reference/at/unfolded_words.tsv.gz --shown ü=ue$(comma)ä=ae$(comma)ö=oe,)
+	$(if $(wildcard rules),nice -n 19 python3 prep/at_town_parts.py,)
+	$(if $(wildcard rules),python3 prep/at_rules.py,)
+	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_at.csv.gz data/at.bin $(MODELS) --meta data/at_manifest.json
+
+no: RULES=$(if $(wildcard rules),--rules rules/no,)
+# Norway is built from the address file of the cadastre itself (data/no_matrikkel, not Overture); GRIDPIN_NO_LAYOUT picks the layout.
+# "å" folds in the keys and "ø", "æ", "ŋ", "ŧ" stay, so the words without them come from four passes, merged with the rules.
+no: engine
+	nice -n 19 python3 prep/no_matrikkel.py
+	GRIDPIN_MEM=3GB nice -n 19 python3 prep/export_build.py data/no_norm.parquet data/build_no.csv.gz
+	$(if $(wildcard rules),python3 prep/unfolded_words.py data/build_no.csv.gz data/no_words_letters.tsv.gz --letters ø=oe$(comma)æ=ae$(comma)ŋ=n$(comma)ŧ=t --letters ø=o$(comma)æ=ae$(comma)ŋ=n$(comma)ŧ=t,)
+	$(if $(wildcard rules),python3 prep/unfolded_words.py data/build_no.csv.gz data/no_words_shown.tsv.gz --shown å=aa,)
+	$(if $(wildcard rules),python3 prep/unfolded_words.py data/build_no.csv.gz data/no_words_all_oe.tsv.gz --shown å=aa$(comma)ø=oe$(comma)æ=ae,)
+	$(if $(wildcard rules),python3 prep/unfolded_words.py data/build_no.csv.gz data/no_words_all_o.tsv.gz --shown å=aa$(comma)ø=o$(comma)æ=ae,)
+	$(if $(wildcard rules),python3 prep/no_rules.py --merge data/no_words_letters.tsv.gz data/no_words_shown.tsv.gz data/no_words_all_oe.tsv.gz data/no_words_all_o.tsv.gz,)
+	$(if $(wildcard rules),python3 prep/no_ascii_aliases.py data/build_no.csv.gz eval/reference/no/ascii_aliases.tsv.gz && python3 prep/no_rules.py,)
+	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_no.csv.gz data/no.bin $(MODELS) --meta data/no_manifest.json
+
+fi: RULES=$(if $(wildcard rules),--rules rules/fi,)
+# Finland is built from the building addresses of the Ryhti register (data/fi_ryhti, not Overture); GRIDPIN_FI_LAYOUT picks the layout.
+fi: engine
+	nice -n 19 python3 prep/fi_ryhti.py
+	GRIDPIN_MEM=3GB nice -n 19 python3 prep/export_build.py data/fi_norm.parquet data/build_fi.csv.gz
+	$(if $(wildcard rules),python3 prep/unfolded_words.py data/build_fi.csv.gz eval/reference/fi/unfolded_words.tsv.gz --shown ä=ae$(comma)ö=oe$(comma)å=aa,)
+	$(if $(wildcard rules),GRIDPIN_MEM=2GB nice -n 19 python3 prep/known_houses.py FI data/build_fi.csv.gz eval/reference/fi/known_houses.tsv.gz,)
+	$(if $(wildcard rules),python3 prep/fi_rules.py,)
+	GRIDPIN_REQUIRE_META=1 nice -n 19 $(BIN) build data/build_fi.csv.gz data/fi.bin $(MODELS) --meta data/fi_manifest.json
 
 pl: RULES=$(if $(wildcard rules),--rules rules/pl,)
 # The known houses (Overture places at a house) are read from the build input, so the rule pack follows it.

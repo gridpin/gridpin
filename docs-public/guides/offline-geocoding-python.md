@@ -11,7 +11,7 @@ $ pip install gridpin-mcp   # includes the engine
 $ gridpin-fetch fr         # France, 365 MB, verified download; prints the path
 ```
 
-Sixteen countries, from 29 MB (New Zealand) to 1.45 GB (the United States): `gridpin-fetch --list` shows them all with their codes.
+Twenty-one countries, from 29 MB (New Zealand) to 1.45 GB (the United States): `gridpin-fetch --list` shows them all with their codes.
 
 ## Forward, reverse and batch
 
@@ -34,4 +34,4 @@ Every result carries `precision`: `house` is a door-level match, `street` and `c
 
 ## Compared with city-level libraries
 
-Packages such as `reverse_geocoder` return the nearest city from GeoNames, for the whole world. GridPin returns the street and house number, for sixteen countries: Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Poland, Portugal, Serbia, Spain and the United States. If a city is enough, or you need another country, the city-level packages are the right tool.
+Packages such as `reverse_geocoder` return the nearest city from GeoNames, for the whole world. GridPin returns the street and house number, for twenty-one countries: Australia, Austria, Belgium, Brazil, Canada, Czechia, Denmark, Finland, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Norway, Poland, Portugal, Serbia, Spain, Switzerland and the United States. If a city is enough, or you need another country, the city-level packages are the right tool.

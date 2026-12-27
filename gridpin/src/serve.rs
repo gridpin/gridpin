@@ -164,6 +164,13 @@ impl Engine {
         self.country == cc || self.others.iter().any(|o| o.country == cc)
     }
 
+    /// Does a sheet of this server have this region ("OR", "Oregon")?
+    fn names_region(&self, region: &str) -> bool {
+        self.picks()
+            .iter()
+            .any(|p| query::names_region_of(p.index, region))
+    }
+
     /// The sheet a query is asked of. `asked` is the countries the request allows (`country=`, `countrycodes=`,
     /// `components=country:`), every one served by this server; empty allows all. Among the allowed sheets: the one
     /// whose region the last segment names ("…, Los Angeles, CA" is California, not Canada), else the one whose own
@@ -1430,8 +1437,7 @@ fn beside_results(
     Some(out)
 }
 
-/// One entry of `POST /v1/geocode`: a line, or the fields of `gridpin batch` JSONL (a house number
-/// under `housenumber` or `number`, as text or as a number) plus `region`.
+/// One entry of `POST /v1/geocode`: a line, or the fields of `gridpin batch` JSONL (`tabular::json_field`).
 enum Asked {
     Line(String),
     Fields {
@@ -1444,28 +1450,19 @@ enum Asked {
 }
 
 impl Asked {
-    fn parse(q: &Value) -> std::result::Result<Asked, Response> {
+    /// `known`: does a sheet of the server have this region? `region` itself is taken as written.
+    fn parse(q: &Value, known: impl Fn(&str) -> bool) -> std::result::Result<Asked, Response> {
         if let Some(text) = q.as_str() {
             return Ok(Asked::Line(text.to_string()));
         }
         let bad = || Response::error(400, "every query must be a string or an object with street");
         let fields = q.as_object().ok_or_else(bad)?;
-        let field = |name: &str| -> Option<String> {
-            fields
-                .get(name)
-                .and_then(|v| {
-                    v.as_str()
-                        .map(String::from)
-                        .or_else(|| v.as_u64().map(|n| n.to_string()))
-                })
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-        };
+        let field = |name: &str| crate::tabular::json_field(fields, name);
         Ok(Asked::Fields {
             street: field("street").ok_or_else(bad)?,
-            number: field("housenumber").or_else(|| field("number")),
+            number: field("number"),
             city: field("city").unwrap_or_default(),
-            region: field("region"),
+            region: crate::tabular::json_region(fields, |key, r| key == "region" || known(r)),
             postcode: field("postcode"),
         })
     }
@@ -1603,7 +1600,7 @@ fn v1_geocode_many(
     extras_of(engine, raw_with)?;
     let entries: Vec<Asked> = queries
         .iter()
-        .map(Asked::parse)
+        .map(|q| Asked::parse(q, |r| engine.names_region(r)))
         .collect::<std::result::Result<_, _>>()?;
     if let Some(r) = entries.iter().find_map(Asked::too_long) {
         return Err(r);
@@ -2232,7 +2229,7 @@ mod tests {
     #[test]
     fn a_batch_entry_is_a_line_or_fields_with_the_names_of_batch_jsonl() {
         assert!(matches!(
-            Asked::parse(&json!("1 Rue A")).ok().unwrap(),
+            Asked::parse(&json!("1 Rue A"), |_| false).ok().unwrap(),
             Asked::Line(q) if q == "1 Rue A"
         ));
         let Asked::Fields {
@@ -2243,6 +2240,7 @@ mod tests {
             postcode,
         } = Asked::parse(
             &json!({"street": " Rue A ", "housenumber": 5, "city": "Ville", "region": "X", "postcode": "10000"}),
+            |_| false,
         )
         .ok()
         .unwrap()
@@ -2261,15 +2259,47 @@ mod tests {
         );
         // `number` is the same field; a blank street is no query at all, as in JSONL
         let Asked::Fields { number, .. } =
-            Asked::parse(&json!({"street": "Rue A", "number": "7b"}))
+            Asked::parse(&json!({"street": "Rue A", "number": "7b"}), |_| false)
                 .ok()
                 .unwrap()
         else {
             panic!("fields expected");
         };
         assert_eq!(number.as_deref(), Some("7b"));
-        assert!(Asked::parse(&json!({"street": "  ", "city": "Ville"})).is_err());
-        assert!(Asked::parse(&json!(5)).is_err());
+        assert!(Asked::parse(&json!({"street": "  ", "city": "Ville"}), |_| false).is_err());
+        assert!(Asked::parse(&json!(5), |_| false).is_err());
+    }
+
+    #[test]
+    fn a_batch_entry_takes_state_for_a_region_only_where_a_sheet_has_it() {
+        let region = |q: Value| match Asked::parse(&q, |r| r == "OR").ok().unwrap() {
+            Asked::Fields { region, .. } => region,
+            Asked::Line(_) => panic!("fields expected"),
+        };
+        assert_eq!(
+            region(json!({"street": "A", "state": "OR"})).as_deref(),
+            Some("OR")
+        );
+        assert_eq!(
+            region(json!({"street": "A", "State": "OR"})).as_deref(),
+            Some("OR")
+        );
+        assert_eq!(region(json!({"street": "A", "state": "active"})), None);
+        assert_eq!(region(json!({"street": "A", "state": 1})), None);
+        // `region` is taken as written, as before; any other spelling of it is asked of the sheets
+        assert_eq!(
+            region(json!({"street": "A", "region": "X"})).as_deref(),
+            Some("X")
+        );
+        assert_eq!(region(json!({"street": "A", "Region": "EMEA"})), None);
+        assert_eq!(
+            region(json!({"street": "A", "region": " ", "state": "active"})),
+            None
+        );
+        assert_eq!(
+            region(json!({"street": "A", "region": "X", "state": "OR"})).as_deref(),
+            Some("X")
+        );
     }
 
     #[test]

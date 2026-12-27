@@ -55,7 +55,7 @@ def expected_pack(common: Path, overlay: Path, marker: bytes = MARKER) -> dict[s
         required = {"enabled", "regions", "forms", "postal_digits", "postal_split"}
         optional = {"street_titles", "street_title_aliases", "postal_extension", "street_type_last", "region_names",
                     "junk_tail", "homonym_prominence", "postal_glue", "type_before_numeral", "number_slash_flat", "plot_segments", "flat_marks", "ordinal_suffixes", "title_retry", "type_lead", "postbox_words", "region_words", "region_markers", "postcode_town", "number_fraction",
-    "homonym_doubt", "postal_pattern", "quadrant_suffixes", "direction_trailing", "city_first", "unit_hyphen", "number_first_types", "glue_road_numbers", "type_first_siblings", "fuzzy_short_forms", "saint_communes", "interp_max_gap", "interp_max_km", "bare_street_types", "postal_pad_zero", "number_mark", "postal_prefix", "commaless_restore", "postal_near_digits", "postal_street_suffix", "no_number_marks", "unit_slash", "postal_street_typo", "house_spans", "commune_short_words", "silence_to_place", "postal_ignore", "silence_place_segments", "next_place_km", "near_next_door_km", "town_house_km", "postal_pair_off", "fuzzy_next_door_km", "glued_street_words", "typo_street_house", "commaless_type_comma", "fuzzy_long_forms", "placeless_retry_km", "type_run_last", "place_first_retry", "postal_place_first_retry", "postal_comma_retry", "town_part_drop", "street_postal_retry", "postal_alone_glue", "postal_loose_glue", "silence_to_code", "near_to_code", "numberless_street", "written_town_holds", "lone_code_zone", "country_segments", "postal_prefix_first", "postal_hyphen_guard", "postal_hyphen_house_guard", "postal_code_first", "floor_words", "ordinal_comma", "street_postal_silent", "postal_region_digits", "lead_segment_retry", "particle_words", "postal_roster", "poi_named_place", "town_number_city", "slash_second_retry", "street_short_first", "number_last_retry", "fused_type_suffixes", "postal_after_house", "place_own_name", "town_drop_retry", "postal_letter_prefix", "bracket_after_town", "number_words", "landmark_words"}
+    "homonym_doubt", "type_family", "house_glued_to_street", "name_number_last", "postal_zero_bare", "floor_after_number", "code_leads_place", "lettered_house_anchor", "unit_code_letters", "postal_country_prefix", "code_alone_place", "plot_number_whole", "words_after_house", "unfolded_hyphen", "house_group_middle", "joined_type_unhoused", "joined_type_compound", "unfolded_as_written", "next_door_number_last", "fuzzy_long_word_two", "postal_pattern", "quadrant_suffixes", "direction_trailing", "city_first", "unit_hyphen", "number_first_types", "glue_road_numbers", "type_first_siblings", "fuzzy_short_forms", "saint_communes", "interp_max_gap", "interp_max_km", "bare_street_types", "postal_pad_zero", "number_mark", "postal_prefix", "commaless_restore", "postal_near_digits", "postal_street_suffix", "no_number_marks", "unit_slash", "postal_street_typo", "house_spans", "commune_short_words", "silence_to_place", "postal_ignore", "silence_place_segments", "next_place_km", "near_next_door_km", "town_house_km", "postal_pair_off", "fuzzy_next_door_km", "glued_street_words", "typo_street_house", "commaless_type_comma", "fuzzy_long_forms", "placeless_retry_km", "type_run_last", "place_first_retry", "postal_place_first_retry", "postal_comma_retry", "town_part_drop", "street_postal_retry", "postal_alone_glue", "postal_loose_glue", "silence_to_code", "near_to_code", "numberless_street", "written_town_holds", "lone_code_zone", "country_segments", "postal_prefix_first", "postal_hyphen_guard", "postal_hyphen_house_guard", "postal_code_first", "floor_words", "ordinal_comma", "street_postal_silent", "postal_region_digits", "lead_segment_retry", "particle_words", "postal_roster", "poi_named_place", "town_number_city", "slash_second_retry", "street_short_first", "number_last_retry", "fused_type_suffixes", "slashed_unit", "definite_types", "street_directions", "town_typo_retry", "postal_place_first_commaless", "postal_after_house", "place_own_name", "town_drop_retry", "village_segment_retry", "house_glued_to_code", "postal_letter_prefix", "bracket_after_town", "number_words", "landmark_words", "eszett_ss", "eszett_shown", "unit_after_slash", "city_district_code", "before_town_words", "foreign_codes", "type_mistaken", "code_first_town_last", "type_apart_over_elsewhere", "town_street_gives_way", "squeezed_street", "tidy_marks", "umlaut_twins", "two_streets", "short_type_not", "other_name_doubt", "namesake_far", "ending_mistaken", "initial_for_name", "street_without_number", "code_town_point", "no_number_words", "lone_code_town", "written_town_first", "fused_types_first", "postal_place_first_near", "office_number", "region_after_town", "region_word", "code_confirms", "named_town_only", "particles_unwritten", "joined_types", "house_entrances", "stair_flat", "glued_house_number", "known_house_score", "parted_street_word", "silent_code_town", "far_namesakes", "short_words_whole"}
         if not isinstance(config, dict) or not required <= set(config) or set(config) - required - optional:
             raise ValueError("city_tail: expected complete tail grammar")
         # postal_pad_zero: "1" restores the leading zero of a postal code written one digit short (query.rs
@@ -166,6 +166,9 @@ def expected_pack(common: Path, overlay: Path, marker: bytes = MARKER) -> dict[s
         # (query.rs lead_segment_retry; Portugal).
         if "lead_segment_retry" in config and config["lead_segment_retry"] != "1":
             raise ValueError("city_tail: lead_segment_retry must be \"1\" when present")
+        # particles_unwritten: the words of a street name a line may leave out ("Rue Lac 10"; query.rs, Switzerland).
+        if "particles_unwritten" in config and not config["particles_unwritten"].split():
+            raise ValueError("city_tail: particles_unwritten must list words")
         # particle_words: the words a silent line is asked again without (query.rs particle_retry; Portugal).
         if "particle_words" in config and not config["particle_words"].split():
             raise ValueError("city_tail: particle_words must list words")
@@ -173,6 +176,80 @@ def expected_pack(common: Path, overlay: Path, marker: bytes = MARKER) -> dict[s
         # its code (query.rs written_code_street; Portugal). Needs postal_digits.
         if "postal_roster" in config and (config["postal_roster"] != "1" or "postal_digits" not in config):
             raise ValueError("city_tail: postal_roster must be \"1\" and needs postal_digits")
+        # eszett_ss: "1" reads "ß" as "ss"; eszett_shown: "1" compares the street an answer shows with the line in "ss"; lone_code_town: "1" gives a line that ends with a code alone the town with most
+        # houses under it; written_town_first: "1" keeps the exact street of the written town whatever code stands beside
+        # it (query.rs; Switzerland). The last two read or correct the answers of the postal_roster.
+        # joined_types: the street types a line may write apart from the name ("Zürcher Strasse"; query.rs, Switzerland).
+        if "joined_types" in config and not all(
+            re.fullmatch(r"[a-z]+=[a-z]+", pair) for pair in config["joined_types"].split() or [""]
+        ):
+            raise ValueError("city_tail: joined_types must list written=full pairs")
+        # type_family: the forms of one street type, asked in turn while the written one is not a street of the place
+        # ("gate,gata,gaten=gt vei,veien,veg,vegen=vn"; after "=" the short forms read without a dot; query.rs, Norway).
+        if "type_family" in config and not all(
+            re.fullmatch(r"[^\W\d_]+(,[^\W\d_]+)+(=[^\W\d_]+(,[^\W\d_]+)*)?", family)
+            for family in config["type_family"].split() or [""]
+        ):
+            raise ValueError("city_tail: type_family must list families of forms: form,form[=short,short]")
+        # fused_types_first: the pairs written in full before the street is looked for ("str.=strasse"); postal_place_first_near:
+        # "1" keeps the written street of a line that opens with its place when the house is not on it. Needs the retry.
+        # other_name_doubt: the street types a name may be fused with; then the words that say nothing of the name (query.rs)
+        if "other_name_doubt" in config and not re.fullmatch(r"[^\W\d_A-Z]{3,}(?: [^\W\d_A-Z]{3,})*(?:;(?: [^\W\d_A-Z]+)+)?", config["other_name_doubt"]):
+            raise ValueError("city_tail: other_name_doubt must be lower-case types of three letters or more, then ';' and other words")
+        # slashed_unit: the least number of parts behind the house number that are a stair, a floor and a door (query.rs)
+        if config.get("slashed_unit", "1") not in ("1", "2"):
+            raise ValueError("city_tail: slashed_unit must be 1 or 2")
+        if "fused_types_first" in config and not all(
+            re.fullmatch(r"[^\s=_]+=[^\s=_]+", pair) for pair in config["fused_types_first"].split() or [""]
+        ):
+            raise ValueError("city_tail: fused_types_first must list short=full pairs")
+        if "postal_place_first_near" in config and "postal_place_first_retry" not in config:
+            raise ValueError("city_tail: postal_place_first_near needs postal_place_first_retry")
+        # region_word: the word that makes a region of a name a town bears too ("Bern, Bern" -> "Bern, kanton Bern");
+        # house_entrances: "1" shows the digits behind a number as its entrance ("1.4", not the span "1-4");
+        # named_town_only: "1" makes a house outside the town the line names a guess; code_confirms: "1" lets the written
+        # code confirm the exact house of a line without its postal place (query.rs).
+        if "region_word" in config and not re.fullmatch(r"[^\s\d]+", config["region_word"]):
+            raise ValueError("city_tail: region_word must be one word")
+        # office_number: "1" drops the number of the post office behind a town; region_after_town: "1" parts the region code
+        # from the town before it (query.rs; Switzerland).
+        # city_district_code: the city, what stands before and after the two digits of a district in its codes, the last district
+        # ("wien 1 0 23"); code_first_town_last: "1" reads "3512 Melker Straße 24, Mautern" with the code before the town;
+        # type_apart_over_elsewhere: "1" prefers "Welser Straße" of the named place to "Welserstraße" of another;
+        # town_street_gives_way: "1" lets the house of a street named like the town give way to the village written (query.rs; Austria)
+        if "city_district_code" in config and not re.fullmatch(r"[^\W\d_]+ \d \d \d{1,2}", config["city_district_code"]):
+            raise ValueError("city_tail: city_district_code must be the city, a digit, a digit and the last district")
+        # unit_after_slash: the words of a stair, a floor or a door after the house number; "!" stands without a number (query.rs; Austria)
+        if "unit_after_slash" in config and not re.fullmatch(r"[^\W\d_]{2,}!?(?: [^\W\d_]{2,}!?)*", config["unit_after_slash"]):
+            raise ValueError("city_tail: unit_after_slash must be words divided by one space")
+        # two_streets: the words of a corner ("Seeweg 5 Ecke Hauptstraße"; query.rs one_of_two_streets; Austria)
+        if "two_streets" in config and not re.fullmatch(r"[^\W\d_]+(?: [^\W\d_]+)*", config["two_streets"]):
+            raise ValueError("city_tail: two_streets must be words divided by one space")
+        # short_type_not: endings that look like a short form of fused_types_first and are none ("Ing.", "Kirchenweg."; Austria)
+        if "short_type_not" in config and (not re.fullmatch(r"[^\W\d_]+(?: [^\W\d_]+)*", config["short_type_not"]) or "fused_types_first" not in config):
+            raise ValueError("city_tail: short_type_not must be words divided by one space and needs fused_types_first")
+        # postal_place_first_commaless: "1" — a town of up to four words; a number — of up to that many (query.rs part_place_first)
+        if not re.fullmatch(r"[1-9]", config.get("postal_place_first_commaless", "1")):
+            raise ValueError("city_tail: postal_place_first_commaless must be one digit when present")
+        # no_number_words: what is written for a missing house number, divided by ";" ("o.nr.;s/n"; query.rs tidy_marks; Austria)
+        if "no_number_words" in config and ("tidy_marks" not in config or not all(re.fullmatch(r"[^\s;][^;]*[^\s;]", w) and w == w.lower() for w in config["no_number_words"].split(";"))):
+            raise ValueError("city_tail: no_number_words must be lower-case words divided by ';' and needs tidy_marks")
+        # ending_mistaken: the street types before which an "er" is left out or put in (query.rs; Austria)
+        if "ending_mistaken" in config and not re.fullmatch(r"[a-z]{3,}(?: [a-z]{3,})*", config["ending_mistaken"]):
+            raise ValueError("city_tail: ending_mistaken must be street types divided by one space")
+        # namesake_far: km between a town and its namesake under the code written (query.rs; Austria)
+        if "namesake_far" in config and not re.fullmatch(r"[1-9]\d{0,2}", config["namesake_far"]):
+            raise ValueError("city_tail: namesake_far must be whole km")
+        for key in ("eszett_ss", "initial_for_name", "eszett_shown", "street_without_number", "code_town_point", "code_first_town_last", "type_apart_over_elsewhere", "town_street_gives_way", "squeezed_street", "tidy_marks", "umlaut_twins", "lone_code_town", "written_town_first", "postal_place_first_near", "office_number", "region_after_town",
+                    "code_confirms", "named_town_only", "house_entrances"):
+            if key in config and config[key] != "1":
+                raise ValueError(f'city_tail: {key} must be "1" when present')
+        # "street": an answer in a place stands only on the street written (query.rs town_typo_retry; Austria)
+        if config.get("town_typo_retry", "1") not in ("1", "street"):
+            raise ValueError('city_tail: town_typo_retry must be "1" or "street" when present')
+        for key in ("lone_code_town", "written_town_first"):
+            if key in config and "postal_roster" not in config:
+                raise ValueError(f"city_tail: {key} needs postal_roster")
         # poi_named_place: "1" — the place layer answers only a line that names the place, never over a found street,
         # and near the streets of the code the line writes (§560); the code check reads the postal_roster
         if "poi_named_place" in config and (config["poi_named_place"] != "1" or "postal_roster" not in config):
@@ -199,10 +276,19 @@ def expected_pack(common: Path, overlay: Path, marker: bytes = MARKER) -> dict[s
             raise ValueError("city_tail: postal_after_house must be \"1\" when present")
         # place_own_name: "1" — the commune of the place's own name answers it; "near" — only when it lies near the largest
         # place of that name (query.rs, resolve_place).
-        if "place_own_name" in config and config["place_own_name"] not in ("1", "near"):
-            raise ValueError("city_tail: place_own_name must be \"1\" or \"near\" when present")
-        if "town_drop_retry" in config and config["town_drop_retry"] != "1":
-            raise ValueError("city_tail: town_drop_retry must be \"1\" when present")
+        # "group" — a name only its postal districts share ("København") is their common centre (Denmark).
+        if "place_own_name" in config and config["place_own_name"] not in ("1", "near", "group"):
+            raise ValueError("city_tail: place_own_name must be \"1\", \"near\" or \"group\" when present")
+        # "near" — asked also after the house next door (query.rs town_drop_after_near, Denmark).
+        if "town_drop_retry" in config and config["town_drop_retry"] not in ("1", "near"):
+            raise ValueError("city_tail: town_drop_retry must be \"1\" or \"near\" when present")
+        # village_segment_retry: "1" — a line that names a village between the address and the postal code is asked again
+        # without it (query.rs village_segment_retry, Denmark).
+        # house_glued_to_code: "1" — a house number run into the postal code ("264000 Roskilde") is parted (query.rs
+        # house_glued_to_code_retry, Denmark).
+        for key in ("village_segment_retry", "house_glued_to_code"):
+            if key in config and config[key] != "1":
+                raise ValueError(f"city_tail: {key} must be \"1\" when present")
         if "postal_pair_off" in config and config["postal_pair_off"] != "1":
             raise ValueError("city_tail: postal_pair_off must be \"1\" when present")
         # town_house_km: a rural address answered by its postal town alone takes the one house of that number on
@@ -250,6 +336,19 @@ def expected_pack(common: Path, overlay: Path, marker: bytes = MARKER) -> dict[s
         # within 20 km), "commune" — the commune's own count (Poland: suburbs are separate communes).
         if "homonym_prominence" in config and str(config["homonym_prominence"]) not in ("1", "commune"):
             raise ValueError("city_tail: homonym_prominence must be \"1\" or \"commune\" when present")
+        # known_house_score, glued_house_number: "1" (Finland). The first weighs the known houses of a cityless line with
+        # the size of their towns (query.rs known_house_score), the second parts "Siltakatu15" (part_number_from_street).
+        # parted_street_word: "1" reads "Pispalanvaltatie" as "Pispalan valtatie" (parted_word_variants; Finland).
+        # silent_code_town: "1" answers the town of a silent line that writes it after its code (town_of_silent_line).
+        # far_namesakes: "1" lowers a house whose namesake after the second candidate is far (far_namesake_beyond_the_second).
+        # short_words_whole: "1" keeps the short directions and titles of the sheet whole ("Et. Hesperiankatu" is no
+        # "Etie", query.rs whole_words); without it "v." after a name is the road of a Norwegian sheet (Finland).
+        for key in ("known_house_score", "glued_house_number", "parted_street_word", "silent_code_town", "far_namesakes", "short_words_whole"):
+            if key in config and str(config[key]) != "1":
+                raise ValueError(f"city_tail: {key} must be \"1\" when present")
+        # stair_flat: marks of a flat after the house or its staircase ("9 A as. 12"), query.rs stair_forms (Finland).
+        if "stair_flat" in config and not re.fullmatch(r"[a-z]+( [a-z]+)*", str(config["stair_flat"])):
+            raise ValueError("city_tail: stair_flat must be lowercase words separated by spaces")
         # type_before_numeral: street-type words dropped before a street named by a date ("ul. 3 Maja 93"), query.rs
         # drop_type_before_numeral (Poland): lowercase words separated by spaces.
         if "type_before_numeral" in config and not re.fullmatch(r"[a-ząćęłńóśźż]+( [a-ząćęłńóśźż]+)*", str(config["type_before_numeral"])):
@@ -282,6 +381,50 @@ def expected_pack(common: Path, overlay: Path, marker: bytes = MARKER) -> dict[s
             raise ValueError("city_tail: number_fraction must be \"1\" when present")
         if "plot_segments" in config and str(config["plot_segments"]) != "1":
             raise ValueError("city_tail: plot_segments must be \"1\" when present")
+        # house_glued_to_street: "1" — a house number written with no space after the street ("Storgata5") is parted
+        # (query.rs house_glued_to_street_retry); name_number_last: "1" — in a run of numbers the last is the house and
+        # the rest name the street ("Vei 232 6"); postal_zero_bare: "1" — a code that lost its zero, with no comma before
+        # it, is restored ("48A 553 Oslo"; query.rs postal_zero_bare_retry; needs postal_digits). Norway.
+        for key in ("house_glued_to_street", "name_number_last", "postal_zero_bare"):
+            if key in config and str(config[key]) != "1":
+                raise ValueError(f"city_tail: {key} must be \"1\" when present")
+        # code_leads_place: "1" — a line that opens with its postal code names the place behind the code, and a fallback
+        # answer stays beside that place (query.rs named_locality_head; Norway). Needs postal_digits.
+        if "code_leads_place" in config and (str(config["code_leads_place"]) != "1" or "postal_digits" not in config):
+            raise ValueError("city_tail: code_leads_place must be \"1\" and needs postal_digits")
+        # lettered_house_anchor: "1" — a house number with its letter ("16A") ends the address like a bare number, so the
+        # place behind it is named and holds the fallback answers (query.rs named_locality_anchor; Norway).
+        if "lettered_house_anchor" in config and str(config["lettered_house_anchor"]) != "1":
+            raise ValueError("city_tail: lettered_house_anchor must be \"1\" when present")
+        # unit_code_letters: the letters that open a unit number of the register after the house ("H0201": a letter and
+        # four digits), dropped with it (query.rs drop_unit_codes; Norway): lowercase letters, no spaces.
+        if "unit_code_letters" in config and not re.fullmatch(r"[a-z]+", str(config["unit_code_letters"])):
+            raise ValueError("city_tail: unit_code_letters must be lowercase letters")
+        # postal_country_prefix: the country's code of two letters before the postal code ("NO-2430"), dropped like the
+        # letter of postal_letter_prefix, which it needs (query.rs drop_postal_letter_prefix; Norway).
+        if "postal_country_prefix" in config and (
+                not re.fullmatch(r"[a-z]{2}", str(config["postal_country_prefix"])) or "postal_letter_prefix" not in config):
+            raise ValueError("city_tail: postal_country_prefix must be two lowercase letters and needs postal_letter_prefix")
+        # code_alone_place: "1" counts the town of every postal code at open and gives it to a line that ends with the
+        # code alone (query.rs lone_code_named; Norway, which keeps no postal_roster): needs postal_digits.
+        if "code_alone_place" in config and (str(config["code_alone_place"]) != "1" or "postal_digits" not in config):
+            raise ValueError("city_tail: code_alone_place must be \"1\" and needs postal_digits")
+        # plot_number_whole: "1" - a house with a land-plot number ("65/21") written whole in the line is the house of the
+        # line for the verdicts (query.rs line_writes_plot_number; Norway).
+        if "plot_number_whole" in config and str(config["plot_number_whole"]) != "1":
+            raise ValueError("city_tail: plot_number_whole must be \"1\" when present")
+        # words_after_house: "1" drops the name of a hotel or a shop behind the house or the place when no house is found
+        # (query.rs words_after_house_retry; Norway): needs postal_digits.
+        if "words_after_house" in config and (str(config["words_after_house"]) != "1" or "postal_digits" not in config):
+            raise ValueError("city_tail: words_after_house must be \"1\" and needs postal_digits")
+        # unfolded_hyphen: "1" looks up the words of a hyphenated name one by one in the table of words written without
+        # their letters ("Soer-Fron"; query.rs restore_unfolded_words; Norway).
+        if "unfolded_hyphen" in config and str(config["unfolded_hyphen"]) != "1":
+            raise ValueError("city_tail: unfolded_hyphen must be \"1\" when present")
+        # floor_after_number: words of a floor written after its number ("2. etg."), dropped with the number, query.rs
+        # drop_floor_after_number (Norway): lowercase words separated by spaces.
+        if "floor_after_number" in config and not re.fullmatch(r"[^\W\d_]+( [^\W\d_]+)*", str(config["floor_after_number"])):
+            raise ValueError("city_tail: floor_after_number must be lowercase words separated by spaces")
         # flat_marks: marks of a flat written after the house ("m. 24", "lok. 3"), dropped with the flat, query.rs
         # drop_flat_marks (Poland): lowercase words separated by spaces.
         if "flat_marks" in config and not re.fullmatch(r"[a-z]+( [a-z]+)*", str(config["flat_marks"])):
@@ -357,7 +500,8 @@ def expected_pack(common: Path, overlay: Path, marker: bytes = MARKER) -> dict[s
             raise ValueError("city_tail: street_type_last must be 0 or 1")
         # junk_tail: words that open a trailing segment the tail grammar ignores ("near the mall", "tel …");
         # read by the engine's city tail only (query.rs junk_tail_segment).
-        if "junk_tail" in config and not re.fullmatch(r"[a-z]+( [a-z]+)*", str(config["junk_tail"])):
+        # "æ" and "ø" are letters the key normalization keeps ("kælder", Denmark 18.12.2026).
+        if "junk_tail" in config and not re.fullmatch(r"[a-zæø]+( [a-zæø]+)*", str(config["junk_tail"])):
             raise ValueError("city_tail: junk_tail must be lowercase words separated by single spaces")
         title_keys = {"street_titles", "street_title_aliases"}
         if set(config) & title_keys and not title_keys <= set(config):

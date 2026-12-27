@@ -19,7 +19,9 @@ Offline forward and reverse geocoding from a memory-mapped country file.
 
 GridPin is a free, open-source geocoder you run yourself — an offline alternative to a geocoding API —
 for Python, the command line, SQL and AI agents: it turns street addresses into coordinates and
-coordinates into street-level addresses.
+coordinates into street-level addresses. It also checks that an address exists
+([address verification](https://gridpin.dev/from/pkg-engine/address-verification), not mail delivery) and tells whether two lines name
+one house ([address matching](https://gridpin.dev/from/pkg-engine/address-matching)).
 No API key, no server, no database import, no per-request fees, and every geocoding query
 stays on your machine. After you install the package and download a sheet,
 GridPin makes no network requests.
@@ -29,7 +31,7 @@ pip install --upgrade gridpin
 ```
 
 The wheel contains the engine, not the data: **download a country sheet
-separately**. Free static sheets for Australia, Belgium, Brazil, Canada, Czechia, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Poland, Portugal, Serbia, Spain and the United States
+separately**. Free static sheets for Australia, Austria, Belgium, Brazil, Canada, Czechia, Denmark, Finland, France, Germany, Italy, Mexico, the Netherlands, New Zealand, Norway, Poland, Portugal, Serbia, Spain, Switzerland and the United States
 are listed at <https://gridpin.dev/from/pkg-engine/docs#delivery> — no account, no key, no
 sign-up.
 
@@ -57,7 +59,7 @@ g = gridpin.Geocoder("france.bin")
 g.geocode("8 Boulevard du Port, Amiens", 1)
 g.reverse(49.8945, 2.2949, 1)
 
-# optional POI layer (cascade built in: address index first,
+# optional place names (cascade built in: address index first,
 # POI only on weak results, exact addresses never overridden)
 g = gridpin.Geocoder("france.bin", poi="fr_poi.bin")
 ```
@@ -90,7 +92,7 @@ g = gridpin.Geocoder("france.bin", poi="fr_poi.bin")
 A geocoder written in Rust, both forward (address to coordinates) and reverse: the `gridpin` crate on crates.io is the
 engine, and it reads one memory-mapped file per country.
 
-Country guides: [Australia](https://gridpin.dev/from/pkg-engine/geocoding-australia), [Belgium](https://gridpin.dev/from/pkg-engine/geocoding-belgium), [Brazil](https://gridpin.dev/from/pkg-engine/geocoding-brazil), [Canada](https://gridpin.dev/from/pkg-engine/geocoding-canada), [Czechia](https://gridpin.dev/from/pkg-engine/geocoding-czechia), [France](https://gridpin.dev/from/pkg-engine/geocoding-france), [Germany](https://gridpin.dev/from/pkg-engine/geocoding-germany), [Italy](https://gridpin.dev/from/pkg-engine/geocoding-italy), [Mexico](https://gridpin.dev/from/pkg-engine/geocoding-mexico), [the Netherlands](https://gridpin.dev/from/pkg-engine/geocoding-netherlands), [New Zealand](https://gridpin.dev/from/pkg-engine/geocoding-new-zealand), [Poland](https://gridpin.dev/from/pkg-engine/geocoding-poland), [Portugal](https://gridpin.dev/from/pkg-engine/geocoding-portugal), [Serbia](https://gridpin.dev/from/pkg-engine/geocoding-serbia), [Spain](https://gridpin.dev/from/pkg-engine/geocoding-spain) and [the United States](https://gridpin.dev/from/pkg-engine/geocoding-usa).
+Country guides: [Australia](https://gridpin.dev/from/pkg-engine/geocoding-australia), [Austria](https://gridpin.dev/from/pkg-engine/geocoding-austria), [Belgium](https://gridpin.dev/from/pkg-engine/geocoding-belgium), [Brazil](https://gridpin.dev/from/pkg-engine/geocoding-brazil), [Canada](https://gridpin.dev/from/pkg-engine/geocoding-canada), [Czechia](https://gridpin.dev/from/pkg-engine/geocoding-czechia), [Denmark](https://gridpin.dev/from/pkg-engine/geocoding-denmark), [Finland](https://gridpin.dev/from/pkg-engine/geocoding-finland), [France](https://gridpin.dev/from/pkg-engine/geocoding-france), [Germany](https://gridpin.dev/from/pkg-engine/geocoding-germany), [Italy](https://gridpin.dev/from/pkg-engine/geocoding-italy), [Mexico](https://gridpin.dev/from/pkg-engine/geocoding-mexico), [the Netherlands](https://gridpin.dev/from/pkg-engine/geocoding-netherlands), [New Zealand](https://gridpin.dev/from/pkg-engine/geocoding-new-zealand), [Norway](https://gridpin.dev/from/pkg-engine/geocoding-norway), [Poland](https://gridpin.dev/from/pkg-engine/geocoding-poland), [Portugal](https://gridpin.dev/from/pkg-engine/geocoding-portugal), [Serbia](https://gridpin.dev/from/pkg-engine/geocoding-serbia), [Spain](https://gridpin.dev/from/pkg-engine/geocoding-spain), [Switzerland](https://gridpin.dev/from/pkg-engine/geocoding-switzerland) and [the United States](https://gridpin.dev/from/pkg-engine/geocoding-usa).
 
 If GridPin is useful to you, [a star on GitHub](https://github.com/gridpin/gridpin) helps other people find it.
 
@@ -103,8 +105,8 @@ Three limits worth knowing before you build on this:
 - **Speed:** exact lookups run at ~3,000/s, measured on the France sheet and a
   single arm64 laptop core. Typo-tolerant fuzzy matching is much slower (tens of
   ms/query) — use `geocode_many()` to batch.
-- **Places layers** (`<cc>_poi.bin`, one per country) are opt-in. Address lookup is the core product;
-  the places layer is younger and never overrides an exact address match.
+- **Place names** (`<cc>_poi.bin`, one per country) are opt-in. Address lookup is the core product;
+  the place names are younger and never override an exact address match.
 
 - Country files & docs: <https://gridpin.dev/from/pkg-engine/docs>
 - Quality benchmark, including where other geocoders score higher:

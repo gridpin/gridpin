@@ -177,7 +177,8 @@ enum Cmd {
         #[arg(short)]
         k: Option<usize>,
         /// input format: jsonl, csv or tsv (default: from the extension; .csv, .tsv/.tab, anything else jsonl);
-        /// a .geojson or .geojsonl file is read as GeoJSON features
+        /// a .geojson or .geojsonl file is read as GeoJSON features; since 0.14.0 also list: one address per line with
+        /// no header, answered as a CSV, and a .txt of plain lines is read so by itself
         #[arg(long)]
         format: Option<String>,
         /// output format for a CSV/TSV input: csv or tsv (default: the input format); md writes one Markdown
@@ -189,7 +190,9 @@ enum Cmd {
         #[arg(long)]
         column: Option<String>,
         /// CSV/TSV: the address already split into fields, sent to the engine as such:
-        /// street=Street,number=No,city=Town,region=State,postcode=ZIP (street required, the rest optional)
+        /// street=Street,number=No,city=Town,region=State,postcode=ZIP (street required, the rest optional);
+        /// a column named as its field needs no "=": "Street,City,State,ZIP" (housenumber, town, state, province,
+        /// zip, zipcode, zip_code and postal_code are understood)
         #[arg(long, conflicts_with = "column")]
         columns: Option<String>,
         /// CSV/TSV: each row is a point, answered by its nearest address; adds gp_distance_m
@@ -207,6 +210,10 @@ enum Cmd {
         /// CSV/TSV: field delimiter of the input (one character or `tab`; default , for CSV and tab for TSV)
         #[arg(long)]
         delimiter: Option<String>,
+        /// CSV/TSV: the first line is a row, not the names of the columns; columns are then named by number
+        /// (--column 2,3 or --columns street=2,number=3) and come out as "Column 1", "Column 2"...
+        #[arg(long, conflicts_with = "lines")]
+        no_header: bool,
         /// dump candidate features (rank training)
         #[arg(long, default_value_t = false)]
         dump: bool,
@@ -1654,6 +1661,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             lon_column,
             aliases,
             delimiter,
+            no_header,
             dump,
             diagnose,
             poi,
@@ -1715,7 +1723,27 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 eprintln!("{n} features -> {}", output.display());
                 return Ok(());
             }
-            let input_format = gridpin::tabular::Format::of_input(format.as_deref(), &input)?;
+            let list = match format.as_deref() {
+                Some(f) => f.eq_ignore_ascii_case("list"),
+                None => !lines && gridpin::tabular::is_address_list(&input)?,
+            };
+            if list
+                && (column.is_some()
+                    || columns.is_some()
+                    || delimiter.is_some()
+                    || reverse
+                    || no_header)
+            {
+                anyhow::bail!(
+                    "batch: a list is one address per line; --column, --columns, --delimiter, --reverse and \
+                     --no-header are for a table (--format csv or tsv)"
+                );
+            }
+            let input_format = if list {
+                gridpin::tabular::Format::Csv
+            } else {
+                gridpin::tabular::Format::of_input(format.as_deref(), &input)?
+            };
             if resume && input_format != gridpin::tabular::Format::Jsonl {
                 anyhow::bail!(
                     "batch --resume reads JSONL input only (a CSV run is answered in one pass)"
@@ -1749,9 +1777,15 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     "batch: CSV/TSV output needs a CSV/TSV input, and JSONL output a JSONL input"
                 );
             }
-            if !table && (column.is_some() || columns.is_some() || delimiter.is_some() || reverse) {
+            if !table
+                && (column.is_some()
+                    || columns.is_some()
+                    || delimiter.is_some()
+                    || reverse
+                    || no_header)
+            {
                 anyhow::bail!(
-                    "batch: --column, --columns, --reverse and --delimiter apply to CSV/TSV input only"
+                    "batch: --column, --columns, --reverse, --delimiter and --no-header apply to CSV/TSV input only"
                 );
             }
             if !table && (aggregate.is_some() || mask.is_some()) {
@@ -1916,6 +1950,11 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             if table {
                 let opts = gridpin::tabular::Options {
                     input_format,
+                    lines: match (list, no_header) {
+                        (true, _) => gridpin::tabular::Lines::List,
+                        (_, true) => gridpin::tabular::Lines::NoHeader,
+                        _ => gridpin::tabular::Lines::Header,
+                    },
                     output_format,
                     columns: column.as_deref(),
                     fields: columns.as_deref(),
@@ -1924,6 +1963,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     delimiter: delimiter.as_deref(),
                     k,
                     extras: extras.as_ref().map(|e| (e, &idx)),
+                    strict,
                     aggregate: cells.as_ref().map(|c| (c, min_count)),
                     mask: mask.as_ref().map(|m| (m, &idx)),
                     repeat_cap,
@@ -2050,14 +2090,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                         let line = &lines[at];
                         let v: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
                         let q = v.get("q").and_then(|x| x.as_str()).unwrap_or("").trim();
-                        // field as string OR number ("housenumber":5 / postcode:75001); a blank or
-                        // whitespace-only field is treated as ABSENT so it can't hijack a valid `q`
-                        // and return an empty structured result.
-                        let fld = |key: &str| -> Option<String> {
-                            v.get(key)
-                                .and_then(|x| x.as_str().map(String::from).or_else(|| x.as_u64().map(|n| n.to_string())))
-                                .map(|s| s.trim().to_string())
-                                .filter(|s| !s.is_empty())
+                        let fld = |field: &str| {
+                            v.as_object()
+                                .and_then(|o| gridpin::tabular::json_field(o, field))
                         };
                         // Dispatch: dump > structured (non-blank "street", address-index only) >
                         // free-form ("q", full address+POI cascade). A line is usable if it has a
@@ -2073,25 +2108,31 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                                 .collect();
                             serde_json::json!({ "cands": cands }).to_string()
                         } else if let Some(street) = fld("street") {
-                            // structured input: pre-parsed fields, no field-boundary guessing. Uses
-                            // the SAME POI cascade as free-form, so a structured POI query
-                            // is not silently unanswerable just because the caller pre-split fields.
+                            // fields: the same reading as `--columns` and `POST /v1/geocode`, so one address gets
+                            // one answer whichever way it came. The field reading alone ("1023 Fourth Ave" in
+                            // `street`) answered 11 of 300 United States addresses, this one 278 (17.12.2026).
                             let city = fld("city").unwrap_or_default();
-                            let number = fld("housenumber").or_else(|| fld("number"));
+                            let number = fld("number");
+                            let region = v.as_object().and_then(|o| {
+                                gridpin::tabular::json_region(o, |_, r| query::names_region_of(&idx, r))
+                            });
                             let postcode = fld("postcode");
                             let hits = query::with_tolerance(tolerance, || panic_safe(|| {
-                                query::query_structured_cascade(
+                                query::query_fields_cascade(
                                     &idx,
                                     poi_idx.as_ref(),
-                                    &street,
-                                    number.as_deref(),
-                                    &city,
-                                    postcode.as_deref(),
+                                    query::AddressFields {
+                                        street: &street,
+                                        number: number.as_deref(),
+                                        city: &city,
+                                        region: region.as_deref(),
+                                        postcode: postcode.as_deref(),
+                                    },
                                     k,
                                 )
                             }));
                             if let Some(e) = &extras {
-                                let asked = [Some(street.as_str()), number.as_deref(), Some(city.as_str()), postcode.as_deref()]
+                                let asked = [Some(street.as_str()), number.as_deref(), Some(city.as_str()), region.as_deref(), postcode.as_deref()]
                                     .into_iter()
                                     .flatten()
                                     .filter(|s| !s.is_empty())

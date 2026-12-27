@@ -20,7 +20,7 @@
 use serde::Serialize;
 
 use crate::norm::normalize;
-use crate::query::{query_cascade, Hit, Index};
+use crate::query::{query_cascade, street_in_ss, Hit, Index};
 use crate::verdict;
 
 /// At most this many windows are asked per document: a text without addresses stays cheap.
@@ -517,7 +517,7 @@ fn city_contradicts(idx: &Index, place: &Place, h: &Hit) -> bool {
 /// The street of the answer is one street-type word and nothing else ("Rue", "Calle"): what a window cut to
 /// "20 rue" finds anywhere. "Court Street" names a street.
 fn type_word_street(idx: &Index, h: &Hit) -> bool {
-    let name = normalize(&h.street);
+    let name = normalize(&street_in_ss(idx, &h.street));
     let mut words = name.split_whitespace();
     matches!((words.next(), words.next()), (Some(w), None) if idx.is_street_type(w))
 }
@@ -544,12 +544,12 @@ fn street_from_another_part(
     if !(gap.contains(',') || gap.contains('-')) {
         return false;
     }
-    let word = |p: usize| normalize(&text[toks[p].start..toks[p].end]);
+    let word = |p: usize| normalize(&street_in_ss(idx, &text[toks[p].start..toks[p].end]));
     if toks[after].kind == Kind::Word && idx.is_street_type(&word(after)) {
         return false;
     }
     let stem = |w: &str| w.chars().take(3).collect::<String>();
-    let name = normalize(&h.street);
+    let name = normalize(&street_in_ss(idx, &h.street));
     let street: Vec<String> = name.split_whitespace().map(stem).collect();
     let compact: String = name.chars().filter(|c| !c.is_whitespace()).collect();
     let before: Vec<String> = (i..n)

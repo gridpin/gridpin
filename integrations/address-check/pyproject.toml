@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "offline-address-check"
 version = "0.1.2"
-description = "Check whether a street address exists, offline: yes, maybe or no with a reason, from one file per country (no API key, no network call)"
+description = "Offline address verification: check whether a street address exists, yes, maybe or no with a reason, from one file per country (no API key, no network call)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"

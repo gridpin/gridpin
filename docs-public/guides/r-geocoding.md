@@ -29,8 +29,8 @@ The duckdb R package carries its own DuckDB with the same version number: `packa
 
 ```
 # once: the United States file, 1.45 GB, checked against the release checksum
-url  <- "https://dl.gridpin.dev/v0.13.0/usa.bin"
-dest <- file.path(tools::R_user_dir("gridpin", "cache"), "v0.13.0", "usa.bin")
+url  <- "https://dl.gridpin.dev/v0.14.0/usa.bin"
+dest <- file.path(tools::R_user_dir("gridpin", "cache"), "v0.14.0", "usa.bin")
 dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
 options(timeout = 3600)
 download.file(url, dest, mode = "wb")
@@ -68,7 +68,7 @@ id precision      lat       lon                        street
 3  3      <NA>       NA        NA                          <NA>
 ```
 
-Output captured with R 4.6.2, duckdb 2.0.0 and GridPin extension 0.5.0; the catalog now installs 0.11.0.
+Output captured with R 4.6.2, duckdb 2.0.0 and GridPin extension 0.5.0; the catalog now installs 0.13.0.
 
 An address that is not found stays in the table with missing coordinates, not a guess. `precision` says how close the answer is: `house` is a door-level match, `street` and `city` are approximate. The whole answer is JSON; take more fields with `->>`: `housenumber`, `postcode`, `commune`, `confidence`.
 

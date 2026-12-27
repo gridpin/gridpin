@@ -23,10 +23,21 @@ struct Trace {
     house_matches: usize,
     best_score: Option<f32>,
     parsed_nonempty: bool,
+    /// The query stops looking for streets once the first reading is written (`Scope::parse_only`).
+    parse_only: bool,
 }
 thread_local! { static TRACE: RefCell<Option<Trace>> = const { RefCell::new(None) }; }
 pub(crate) fn enabled() -> bool {
     TRACE.with(|t| t.borrow().is_some())
+}
+/// Under `Scope::parse_only`, once the first reading is written: every street search returns nothing, so the rest of
+/// the query is cheap and cannot change that reading.
+pub(crate) fn read_done() -> bool {
+    TRACE.with(|t| {
+        t.borrow()
+            .as_ref()
+            .is_some_and(|t| t.parse_only && t.parse_attempts > 0)
+    })
 }
 fn observe(f: impl FnOnce(&mut Trace)) {
     TRACE.with(|cell| {
@@ -43,6 +54,20 @@ impl Scope {
     pub fn new() -> Self {
         Self {
             previous: TRACE.with(|t| t.replace(Some(Trace::default()))),
+        }
+    }
+    /// A scope for a caller that needs only how the query is read (`verdict::reading`): once the first reading is
+    /// written, every street search returns nothing (`read_done`), so that reading is the one a full query writes (the
+    /// code before it is the same) and the street search is not paid for (14.12.2026: GridPin Desktop's review spent most of its
+    /// time on this second, full query of each row).
+    pub fn parse_only() -> Self {
+        Self {
+            previous: TRACE.with(|t| {
+                t.replace(Some(Trace {
+                    parse_only: true,
+                    ..Trace::default()
+                }))
+            }),
         }
     }
     pub fn finish(self, returned: usize) -> Value {

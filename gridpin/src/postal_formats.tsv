@@ -21,3 +21,8 @@ nz	{number} {street}\n{city} {postcode}
 be	{street} {number}\n{postcode} {city}
 cz	{street} {number}\n{postcode} {city}	999 99
 pt	{street}, {number}\n{postcode} {city}	9999-999
+dk	{street} {number}\n{postcode} {city}
+ch	{street} {number}\n{postcode} {city}
+at	{street} {number}\n{postcode} {city}
+no	{street} {number}\n{postcode} {city}
+fi	{street} {number}\n{postcode} {city}

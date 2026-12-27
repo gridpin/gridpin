@@ -1,19 +1,20 @@
 """The logic of the live demo, kept apart from Streamlit so tests run it without a browser.
 
-What is here: the example of every country, the rows of the answer table, a session that keeps at most a few country
+What is here: the examples of every country, the answers of the card, a session that keeps at most a few country
 sheets open (the server of Streamlit Community Cloud has 2.7 GB of memory, the United States sheet alone takes 1.5 GB of
-it), the CSV of a list of addresses returned as the same file with columns added, the link of a query, and the
-address density of a sheet around a point.
+it), the CSV of a list of addresses returned as the same file with columns added, and the link of a query.
 """
 
 from __future__ import annotations
 
 import csv
 import io
-import math
+import json
 import re
 import threading
+import unicodedata
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from gridpin_mcp import sheets, tools
@@ -35,8 +36,16 @@ EXAMPLES: Dict[str, str] = {
     "be": "Rue Neuve 1, 1000 Bruxelles",
     "cz": "Václavské náměstí 1, 110 00 Praha",
     "pt": "Rua Augusta 100, 1100-048 Lisboa",
+    "dk": "Amagertorv 6, 1160 København K",
+    "fi": "Aleksanterinkatu 52, 00100 Helsinki",
+    "ch": "Bundesplatz 3, 3011 Bern",
+    "at": "Stephansplatz 3, 1010 Wien",
+    "no": "Karl Johans gate 22, 0026 Oslo",
 }
-# A point for the reverse mode: where each example address resolves.
+# Ten addresses of every country for the pasted list: the same as the page and the desktop program read, the last two
+# of each ten are there to show «Check» and «Not found».
+LISTS: Dict[str, List[str]] = json.loads(Path(__file__).with_name("examples.json").read_text(encoding="utf-8"))
+# Where each example address resolves: the map of a country before anything is asked.
 POINTS: Dict[str, Tuple[float, float]] = {
     "us": (38.8977, -77.0365),
     "ca": (45.5025, -73.5764),
@@ -44,21 +53,10 @@ POINTS: Dict[str, Tuple[float, float]] = {
     "mx": (19.4290, -99.1622),
     "rs": (44.8155, 20.4594), "nl": (52.3771, 4.8980), "es": (40.4194, -3.6916), "de": (50.1107, 8.6819),
     "fr": (49.8974, 2.2901), "it": (41.9056, 12.4785), "br": (-23.5620, -46.6557),
-    "pl": (50.0614, 19.9365), "nz": (-41.2784, 174.7795), "be": (50.8506, 4.354), "cz": (50.0842, 14.424), "pt": (38.7102, -9.1374),
+    "pl": (50.0614, 19.9365), "nz": (-41.2784, 174.7795), "be": (50.8506, 4.354), "cz": (50.0842, 14.424), "pt": (38.7102, -9.1374), "dk": (55.679, 12.579), "fi": (60.1686, 24.9421), "ch": (46.9468, 7.4442), "at": (48.208, 16.3728), "no": (59.9132, 10.7403),
 }
 DEFAULT_COUNTRY = "rs"
-COLUMNS = ["precision", "street", "housenumber", "commune", "postcode", "lat", "lon", "distance_m"]
 
-# How sure an answer is, in words a visitor reads, and the colour of its pin. A weak answer is drawn hollow.
-PRECISION_WORDS: Dict[str, str] = {
-    "house": "the house itself",
-    "approximate": "the house itself",
-    "interp": "between the neighbouring houses",
-    "near": "the nearest house of the street (the number asked is not in the file)",
-    "intersection": "the crossing of two streets",
-    "street": "the street, not a house",
-    "city": "the town, not a street",
-}
 # One verdict for an answer, the same three words everywhere (the card, the pins, the counts of a list): found, check,
 # not found. "Check" is every answer a person should look at before trusting it.
 VERDICT_WORDS: Dict[str, str] = {"found": "Found", "check": "Check", "none": "Not found"}
@@ -92,21 +90,6 @@ def check_reason(hit: dict) -> str:
     }.get(hit.get("precision", ""), "not an exact house")
 
 
-POINT_METHOD_WORDS: Dict[str, str] = {
-    "registry_point": "the point of this house in the address register",
-    "range_interpolated": "a point on the street's range of numbers",
-    "between_neighbours": "placed between the known numbers around it",
-    "nearest_house": "the point of a neighbouring number",
-    "crossing_of_streets": "the middle of the closest houses of the two streets",
-    "street_centre": "the middle of the street",
-    "place_table": "the point of the place in the sheet's table of places",
-    "commune_centre": "the centre of the town",
-    "postcode_centre": "the centre of the postcode",
-    "postcode_layer": "the point of the postcode layer",
-    "place_layer": "the point of the place layer",
-    "own_place": "a place of your own list",
-}
-
 # Memory of the server: open sheets are memory-mapped files, and the pages read count against the app. Two sheets at
 # most, and never two of the big ones (over BIG_SHEET bytes: the United States is 1.45 GB).
 MAX_OPEN = 2
@@ -119,11 +102,6 @@ MAX_ROWS = tools.MAX_BATCH
 GP_COLUMNS = ["gp_lat", "gp_lon", "gp_precision", "gp_confidence", "gp_weak", "gp_street", "gp_housenumber",
               "gp_postcode", "gp_commune", "gp_region", "gp_match_level", "gp_match_status"]
 ADDED = GP_COLUMNS + ["gp_verdict", "gp_reason"]
-
-
-def country_label(code: str) -> str:
-    sheet = sheets.SHEETS[code]
-    return f"{sheet.name} ({sheet.size / 1e6:,.0f} MB)"
 
 
 class DemoSession(tools.Session):
@@ -154,76 +132,102 @@ class DemoSession(tools.Session):
             return super().geocoder(code)
 
 
-def rows(hits: List[dict]) -> List[dict]:
-    """Engine hits -> flat table rows, rounded coordinates, missing fields as empty strings."""
-    out = []
-    for hit in hits:
-        row = {name: hit.get(name, "") for name in COLUMNS}
-        row["lat"], row["lon"] = round(hit["lat"], 6), round(hit["lon"], 6)
-        if "distance_m" in hit:
-            row["distance_m"] = round(hit["distance_m"], 1)
-        out.append(row)
-    return out
-
-
-def geocode(session: tools.Session, query: str, country: str, k: int) -> List[dict]:
-    return rows(session.geocode(query, country, k)["results"])
-
-
-def reverse(session: tools.Session, lat: float, lon: float, country: str, k: int) -> List[dict]:
-    return rows(session.reverse(lat, lon, country, k)["results"])
+# How many answers the card lists: the best one and what else it may be (as many as the desktop program, look.rs).
+MOST = 4
 
 
 @dataclass
 class Answer:
-    """One looked-up answer, as the panel shows it: the hits and, for an unclear place, the places to choose from."""
+    """One looked-up answer, as the card shows it: the hits and, for an unclear place, the towns to choose from."""
 
     hits: List[dict]
     clarify: List[str] = field(default_factory=list)
-    reason: str = ""
 
 
-def look_up(session: tools.Session, query: str, country: str, k: int) -> Answer:
-    out = session.geocode(query, country, k, extras="method")
+def look_up(session: tools.Session, query: str, country: str) -> Answer:
+    """The answer to an address as a row of a list gets it, then the other places of that address: those the engine
+    stands behind, or the card would name streets that only look like it (by_address in look.rs)."""
+    # the first answer is asked alone, as for a row: asked with others, the engine may put another one first
+    out = session.geocode(query, country, 1)
+    hits = list(out["results"])
+    if hits:
+        for hit in session.geocode(query, country, MOST)["results"]:
+            known = any(address_line(h, country) == address_line(hit, country)
+                        or (h["lat"], h["lon"]) == (hit["lat"], hit["lon"]) for h in hits)
+            if not known and not hit.get("weak") and hit.get("precision") != "city" and len(hits) < MOST:
+                hits.append(hit)
     options = []
     for option in (out.get("clarify") or {}).get("options", []):
         name = option.get("label") or ", ".join(str(option[f]) for f in ("commune", "region") if option.get(f))
         if name and name not in options:
             options.append(name)
-    return Answer(hits=out["results"], clarify=options, reason=str(out.get("reason") or ""))
+    return Answer(hits=hits, clarify=options)
 
 
-def address_line(hit: dict, country: str = "") -> str:
-    """The address the way the country writes it: «100 Main Street, Annapolis 21401», «Kneza Mihaila 5, 11000 Beograd»."""
-    street = [hit.get("street", ""), hit.get("housenumber", "")]
-    place = [hit.get("postcode", ""), hit.get("commune", "")]
+def calm(name: str) -> str:
+    """A name in capitals the way people write it, the same as `calm` of the page (map.js)."""
+    def title(text: str) -> str:
+        return re.sub(r"(^|[\s\-'’(/])([^\W\d_])", lambda m: m[1] + m[2].upper(), text.lower())
+
+    if len(name) > 3 and name == name.upper() and name != name.lower():
+        return title(name)
+
+    def word(m: "re.Match[str]") -> str:
+        w = m[0]
+        loud = len(w) >= 3 and w.isupper() and re.search("[AEIOUY]", unicodedata.normalize("NFD", w))
+        return w[0] + w[1:].lower() if loud else w
+
+    return re.sub(r"[^\W\d_]+", word, name)
+
+
+def address_parts(hit: dict, country: str = "") -> Tuple[str, str]:
+    """The two lines of an address the way the country writes it: «100 Main Street» and «Annapolis 21401»; a town
+    found without a street stands on the first line."""
+    street = [str(hit.get("street") or ""), str(hit.get("housenumber") or "")]
+    place = [str(hit.get("postcode") or ""), str(hit.get("commune") or "")]
     if country in NUMBER_FIRST:
         street.reverse()
     if country in TOWN_FIRST:
         place.reverse()
-    return ", ".join(p for p in (" ".join(x for x in street if x), " ".join(x for x in place if x)) if p) or "—"
+    one, two = calm(" ".join(x for x in street if x)), calm(" ".join(x for x in place if x))
+    return (one, two) if one else (two, "")
 
 
-def describe(hit: dict, country: str = "") -> Dict[str, str]:
-    """The words of the answer card: the address, the verdict, what the point is, how it was set, how sure."""
-    method = (hit.get("extras") or {}).get("point_method", "")
-    precision = hit.get("precision", "")
-    return {
-        "address": address_line(hit, country),
-        "precision": precision,
-        "verdict": verdict(hit),
-        "reason": check_reason(hit),
-        "what": PRECISION_WORDS.get(precision, precision),
-        "how": POINT_METHOD_WORDS.get(method, ""),
-        "confidence": f"{float(hit.get('confidence', 0)):.2f}",
-        "weak": "yes" if hit.get("weak") else "no",
-        "coords": f"{hit['lat']:.6f}, {hit['lon']:.6f}",
-    }
+def address_line(hit: dict, country: str = "") -> str:
+    return ", ".join(p for p in address_parts(hit, country) if p) or "—"
+
+
+def distance(metres: float) -> str:
+    return f"{metres:.0f} m" if metres < 1000 else f"{metres / 1000:.1f} km"
+
+
+# How close the map comes to an answer that is not a house.
+ZOOM = {"city": 12, "street": 15}
+
+
+def card(hits: Sequence[dict], country: str, point: bool = False) -> List[dict]:
+    """What the card over the map shows of each answer; the first is open, the others are its «other places»."""
+    out = []
+    for hit in hits:
+        address, town = address_parts(hit, country)
+        if point:  # the nearest address to a point: the house is there, only the distance matters (by_point in look.rs)
+            far = hit.get("precision") != "house"
+            check, reason = far, "no address is known at this point, this is the nearest one" if far else ""
+        else:
+            check, reason = verdict(hit) == "check", check_reason(hit)
+        out.append({
+            "lat": hit["lat"], "lon": hit["lon"], "address": address or "—", "town": town, "check": check,
+            "reason": reason[:1].upper() + reason[1:], "zoom": ZOOM.get(hit.get("precision", ""), 17),
+            "far": distance(hit["distance_m"]) if point and "distance_m" in hit else "",
+        })
+    return out
 
 
 def parse_point(text: str) -> Optional[Tuple[float, float]]:
     """«44.823179, 20.463818» as people paste it from a map: two numbers, latitude first; a decimal comma is read
-    too. Anything else, or a point off the globe, is None."""
+    too. Anything else, or a point off the globe, is None; a letter makes it an address («Rue 5, 75 Paris»)."""
+    if any(ch.isalpha() for ch in text):
+        return None
     parts = re.findall(r"-?\d+(?:[.,]\d+)?", text)
     if len(parts) != 2:
         return None
@@ -397,20 +401,17 @@ def run_list(session: tools.Session, table: Table, columns: Sequence[int], heade
     return out
 
 
-def list_rows(asked: Sequence[str], hits: Sequence[Optional[dict]], country: str = "") -> List[dict]:
-    """The table under the map: every address asked with its verdict, the not found ones too."""
+def list_rows(asked: Sequence[str], hits: Sequence[Optional[dict]], country: str = "",
+              header: bool = True) -> List[dict]:
+    """The table of the result: every address asked with its line in the file and its verdict, the not found ones
+    too."""
     out = []
-    for q, hit in zip(asked, hits):
+    for i, (q, hit) in enumerate(zip(asked, hits), 2 if header else 1):
         if not q:
             continue
-        d = describe(hit, country) if hit else {}
         out.append({
-            "asked": q,
-            "result": VERDICT_WORDS[verdict(hit)],
-            "address found": d.get("address", ""),
-            "note": d.get("reason") or d.get("what", ""),
-            "lat": round(hit["lat"], 6) if hit else None,
-            "lon": round(hit["lon"], 6) if hit else None,
+            "row": i, "asked": q, "verdict": verdict(hit), "found": address_line(hit, country) if hit else "—",
+            "why": check_reason(hit) if hit else "the country file has nothing like this address",
         })
     return out
 
@@ -458,26 +459,3 @@ def from_params(params: Dict[str, str]) -> Dict[str, object]:
         if q and len(q) <= 300:
             out.update(mode="address", query=q)
     return out
-
-
-# ---------------------------------------------------------------------------------------------------------------
-# Where the sheet has addresses: a sample of its addresses in a box around a point.
-
-DENSITY_POINTS = 4000
-DENSITY_HALF_M = 1500
-M_PER_DEG = 111_320.0
-
-
-def box_around(lat: float, lon: float, half_m: float = DENSITY_HALF_M) -> Tuple[float, float, float, float]:
-    d_lat = half_m / M_PER_DEG
-    d_lon = half_m / (M_PER_DEG * max(0.01, math.cos(math.radians(lat))))
-    return (lon - d_lon, lat - d_lat, lon + d_lon, lat + d_lat)
-
-
-def density(session: tools.Session, country: str, lat: float, lon: float) -> List[List[float]]:
-    """Up to DENSITY_POINTS addresses of the sheet around the point, as [lat, lon] pairs for a heat layer."""
-    _, geo = session.geocoder(country)
-    if not hasattr(geo, "sample"):
-        return []
-    found = geo.sample(DENSITY_POINTS, seed=1, bbox=box_around(lat, lon))
-    return [[round(p["lat"], 6), round(p["lon"], 6)] for p in found]

@@ -21,22 +21,23 @@ pub const CLASSES: &[(u8, &str)] = &[
     (27, "commune_regions"), // optional city -> "REGION lat lon;…" (homonyms held by the tail's region)
     (28, "known_houses"), // optional "street|commune" -> house numbers an Overture place stands at (prep/known_houses.py)
     (29, "unfolded_words"), // optional query word written without "ł" -> the sheet's word (prep/unfolded_words.py)
-    (1, "commune_alias"),   // key → value
-    (2, "city_alias"),      // key → value
-    (3, "abbrev2"),         // key="a b" → full word
-    (4, "capitals"),        // list
+    (30, "town_parts"), // optional municipality -> "place|place…" of the sheet, largest first (prep/ch_town_parts.py)
+    (1, "commune_alias"), // key → value
+    (2, "city_alias"),  // key → value
+    (3, "abbrev2"),     // key="a b" → full word
+    (4, "capitals"),    // list
     (5, "street_types_cyr"), // list (type padding/rotation — Cyrillic)
     (16, "street_types_latin"), // list (type padding — Latin)
     (17, "street_types_extra"), // list (type recognition only: nl/rs/uz…)
-    (6, "affix_extra"),     // list
-    (7, "noise"),           // list
-    (8, "noise_after"),     // list
-    (9, "region_markers"),  // list
-    (10, "countries_mid"),  // list
+    (6, "affix_extra"), // list
+    (7, "noise"),       // list
+    (8, "noise_after"), // list
+    (9, "region_markers"), // list
+    (10, "countries_mid"), // list
     (11, "countries_tail"), // list
-    (12, "place_junk"),     // list
-    (13, "place_prefix"),   // list
-    (14, "fr_ord_cities"),  // list
+    (12, "place_junk"), // list
+    (13, "place_prefix"), // list
+    (14, "fr_ord_cities"), // list
     (15, "place_type_strip"), // list
 ];
 
@@ -55,6 +56,9 @@ pub struct Rules {
     /// A query word written without a letter normalization does not fold ("lodz") -> the sheet's word ("łodz"); read
     /// before the query is parsed (Poland, 14.11.2026; prep/unfolded_words.py). Older engines skip class 29.
     pub unfolded_words: HashMap<String, String>,
+    /// Normalized municipality -> the places of the sheet it holds, "|"-joined, the largest first (Switzerland,
+    /// 22.12.2026; prep/ch_town_parts.py). Older engines skip class 30.
+    pub town_parts: HashMap<String, String>,
     pub recipient_prefixes: HashSet<String>,
     pub commune_alias: HashMap<String, String>,
     pub city_alias: Vec<(String, String)>,
@@ -138,6 +142,9 @@ impl Rules {
             }
             29 => {
                 self.unfolded_words.insert(key, val);
+            }
+            30 => {
+                self.town_parts.insert(key, val);
             }
             1 => {
                 self.commune_alias.insert(key, val);
@@ -464,6 +471,7 @@ fn defaults() -> Rules {
         known_houses: HashMap::new(),
         known_by_street: HashMap::new(),
         unfolded_words: HashMap::new(),
+        town_parts: HashMap::new(),
         recipient_prefixes: HashSet::new(),
         commune_alias: HashMap::new(),
         city_alias: Vec::new(),
@@ -653,6 +661,13 @@ fn rules_from_entries(mut entries: Vec<(u8, String, String)>) -> Rules {
     for (class, key, val) in entries {
         r.add(class, key, val);
     }
+    // a region code the sheet lists is no marker of another country: "sh" ("Toshkent sh.") is Schaffhausen in
+    // "Buch SH", and read as noise it led to the Buch of another canton (Switzerland, 23.12.2026)
+    if let Some(codes) = r.city_tail.get("regions") {
+        let codes: HashSet<String> = codes.split_whitespace().map(str::to_lowercase).collect();
+        r.noise.retain(|w| !codes.contains(w));
+        r.noise_after.retain(|w| !codes.contains(w));
+    }
     r
 }
 
@@ -771,6 +786,18 @@ pub(crate) mod tests {
     /// and abbreviation rewrites are applied as ordered lists, so the INSTALLED rule set
     /// must not depend on arrival order — otherwise two sheets carrying the same rules
     /// could answer differently.
+    #[test]
+    fn the_code_of_a_region_of_the_sheet_is_no_marker_of_another_country() {
+        // "Buch SH" (Schaffhausen) lost its canton to "sh", the Uzbek marker of a city (Switzerland, 23.12.2026)
+        let rules =
+            |codes: &str| rules_from_entries(vec![(23, "regions".to_owned(), codes.to_owned())]);
+        let swiss = rules("SO SH");
+        assert!(!swiss.noise.contains("sh") && !swiss.noise_after.contains("sh"));
+        assert!(swiss.noise.contains("shahri") && swiss.noise_after.contains("grad"));
+        let other = rules("SO ZH");
+        assert!(other.noise.contains("sh") && other.noise_after.contains("sh"));
+    }
+
     #[test]
     fn rule_install_does_not_depend_on_entry_arrival_order() {
         let base = rules_from_entries(sample_entries());
