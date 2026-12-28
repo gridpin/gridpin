@@ -95,11 +95,11 @@ Homebrew: `brew install gridpin/gridpin/gridpin`; Scoop: `scoop bucket add gridp
 then `scoop install gridpin`. Other targets (Intel macOS, Windows arm) build from source:
 
 ```console
-$ base=https://github.com/gridpin/gridpin/releases/download/v0.13.0
+$ base=https://github.com/gridpin/gridpin/releases/download/v0.14.0
 $ curl -fsSLO "$base/gridpin-aarch64-apple-darwin.tar.gz"
 $ curl -fsSLO "$base/gridpin-release-signers"
-$ curl -fsSLO https://dl.gridpin.dev/v0.13.0/attestation.json
-$ curl -fsSLO https://dl.gridpin.dev/v0.13.0/attestation.json.sig
+$ curl -fsSLO https://dl.gridpin.dev/v0.14.0/attestation.json
+$ curl -fsSLO https://dl.gridpin.dev/v0.14.0/attestation.json.sig
 # the trust root comes from the OTHER channel — see "Verifying a release" for why
 $ ssh-keygen -Y verify -f gridpin-release-signers -I gridpin-release \
     -n gridpin-g02 -s attestation.json.sig < attestation.json \
@@ -224,39 +224,49 @@ All files are free; download only the file of the country your addresses are in 
 
 | File | What's inside | Data license | Size |
 |---|---|---|---|
-| [`australia.bin`](https://dl.gridpin.dev/v0.13.0/australia.bin) | **Australia.** 11.92M addresses in all states and territories, including the external territories. Source: Overture / G-NAF (Geoscape Australia). | Open G-NAF EULA | 130&nbsp;MB |
-| [`belgium.bin`](https://dl.gridpin.dev/v0.13.0/belgium.bin) | **Belgium.** 4.50M addresses in Flanders, Wallonia and Brussels; street names in Dutch, French and German. Source: Overture / BeST Address (FPS BOSA). | Modellicentie v1.0 · CC BY 4.0 · CC0 1.0 (per region) | 62&nbsp;MB |
-| [`brazil.bin`](https://dl.gridpin.dev/v0.13.0/brazil.bin) | **Brazil.** 67.19M addresses in 26 states and the Federal District. Source: Overture / IBGE CNEFE 2022. | CC0 1.0 (IBGE public data) | 677&nbsp;MB |
-| [`canada.bin`](https://dl.gridpin.dev/v0.13.0/canada.bin) | **Canada.** 16.94M addresses in all provinces and territories. Source: Overture / Statistics Canada NAR, Adresses Québec, Yukon. | open data (per source) | 183&nbsp;MB |
-| [`czechia.bin`](https://dl.gridpin.dev/v0.13.0/czechia.bin) | **Czechia.** 3.02M addresses in all 14 regions; every house with both of its numbers (descriptive and orientation). Source: Overture / RÚIAN (ČÚZK). | CC BY 4.0 (ČÚZK conditions) | 52&nbsp;MB |
-| [`france.bin`](https://dl.gridpin.dev/v0.13.0/france.bin) | **France.** 26.1M addresses. Source: BAN, the national registry. | Licence Ouverte | 365&nbsp;MB |
-| [`germany.bin`](https://dl.gridpin.dev/v0.13.0/germany.bin) | **Germany.** 22.84M addresses in 16 of 16 Länder; Bavaria without postcodes. Source: Overture / OpenAddresses, 15 Länder; Bavaria: LoD2 building models (LDBV); BNetzA postcode witness. | dl-de/by-2-0 · dl-de/zero-2-0 · CC BY 4.0 (per source) | 256&nbsp;MB |
-| [`italy.bin`](https://dl.gridpin.dev/v0.13.0/italy.bin) | **Italy.** 25.9M addresses. Source: Overture / ANNCSU. | CC BY 4.0 | 247&nbsp;MB |
-| [`mexico.bin`](https://dl.gridpin.dev/v0.13.0/mexico.bin) | **Mexico.** 14.14M addresses in all 32 states, from an address layer surveyed in 2009–2010. Source: Overture / INEGI address layer, Correos de México postal codes. | open data (per source) | 156&nbsp;MB |
-| [`netherlands.bin`](https://dl.gridpin.dev/v0.13.0/netherlands.bin) | **Netherlands.** 9.9M addresses. Source: Overture / NGR (BAG). | Public Domain Mark 1.0 | 103&nbsp;MB |
-| [`new-zealand.bin`](https://dl.gridpin.dev/v0.13.0/new-zealand.bin) | **New Zealand.** 2.43M addresses in all 16 regions and the Chatham Islands. Source: Overture / LINZ NZ Addresses. | CC BY 4.0 | 29&nbsp;MB |
-| [`poland.bin`](https://dl.gridpin.dev/v0.13.0/poland.bin) | **Poland.** 8.63M addresses in all 16 voivodeships. Source: Overture / PRG address points (GUGiK). | no licence issued, free use; source named | 106&nbsp;MB |
-| [`portugal.bin`](https://dl.gridpin.dev/v0.13.0/portugal.bin) | **Portugal.** 3.19M residential addresses, as of 2017; the seven-digit postcode answers its streets. Source: Overture / INE. | CC BY 4.0; sources named | 70&nbsp;MB |
-| [`serbia.bin`](https://dl.gridpin.dev/v0.13.0/serbia.bin) | **Serbia.** 2.6M addresses. Source: Overture / RGZ. | data.gov.rs Terms | 32&nbsp;MB |
-| [`spain.bin`](https://dl.gridpin.dev/v0.13.0/spain.bin) | **Spain.** 15.27M addresses in all 52 postal provinces, including Ceuta and Melilla. Source: Overture / CartoCiudad (IGN/CNIG). | CC BY 4.0 | 185&nbsp;MB |
-| [`usa.bin`](https://dl.gridpin.dev/v0.13.0/usa.bin) | **United States.** 95.33M point addresses plus 34.52M points from address ranges, in 50 states and the District of Columbia. 7 states have address ranges only. Source: Overture / NAD + Census TIGER/Line. | open data (per source) | 1.45&nbsp;GB |
-| [`au_poi.bin`](https://dl.gridpin.dev/v0.13.0/au_poi.bin) | **Australia, place names.** Optional add-on to `australia.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 149&nbsp;MB |
-| [`be_poi.bin`](https://dl.gridpin.dev/v0.13.0/be_poi.bin) | **Belgium, place names.** Optional add-on to `belgium.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 81&nbsp;MB |
-| [`br_poi.bin`](https://dl.gridpin.dev/v0.13.0/br_poi.bin) | **Brazil, place names.** Optional add-on to `brazil.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 543&nbsp;MB |
-| [`ca_poi.bin`](https://dl.gridpin.dev/v0.13.0/ca_poi.bin) | **Canada, place names.** Optional add-on to `canada.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 182&nbsp;MB |
-| [`cz_poi.bin`](https://dl.gridpin.dev/v0.13.0/cz_poi.bin) | **Czechia, place names.** Optional add-on to `czechia.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 43&nbsp;MB |
-| [`fr_poi.bin`](https://dl.gridpin.dev/v0.13.0/fr_poi.bin) | **France, place names.** Optional add-on to `france.bin`: places by name, such as "Musée du Louvre, Paris". Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 438&nbsp;MB |
-| [`de_poi.bin`](https://dl.gridpin.dev/v0.13.0/de_poi.bin) | **Germany, place names.** Optional add-on to `germany.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 644&nbsp;MB |
-| [`it_poi.bin`](https://dl.gridpin.dev/v0.13.0/it_poi.bin) | **Italy, place names.** Optional add-on to `italy.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 407&nbsp;MB |
-| [`mx_poi.bin`](https://dl.gridpin.dev/v0.13.0/mx_poi.bin) | **Mexico, place names.** Optional add-on to `mexico.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 274&nbsp;MB |
-| [`nl_poi.bin`](https://dl.gridpin.dev/v0.13.0/nl_poi.bin) | **Netherlands, place names.** Optional add-on to `netherlands.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 138&nbsp;MB |
-| [`nz_poi.bin`](https://dl.gridpin.dev/v0.13.0/nz_poi.bin) | **New Zealand, place names.** Optional add-on to `new-zealand.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 26&nbsp;MB |
-| [`pl_poi.bin`](https://dl.gridpin.dev/v0.13.0/pl_poi.bin) | **Poland, place names.** Optional add-on to `poland.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 116&nbsp;MB |
-| [`pt_poi.bin`](https://dl.gridpin.dev/v0.13.0/pt_poi.bin) | **Portugal, place names.** Optional add-on to `portugal.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 46&nbsp;MB |
-| [`rs_poi.bin`](https://dl.gridpin.dev/v0.13.0/rs_poi.bin) | **Serbia, place names.** Optional add-on to `serbia.bin`: places by name. Serbia has fewer places than other countries, as in Overture. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 16&nbsp;MB |
-| [`es_poi.bin`](https://dl.gridpin.dev/v0.13.0/es_poi.bin) | **Spain, place names.** Optional add-on to `spain.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 268&nbsp;MB |
-| [`us_poi.bin`](https://dl.gridpin.dev/v0.13.0/us_poi.bin) | **United States, place names.** Optional add-on to `usa.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 1.9&nbsp;GB |
-| [`world_places.bin`](https://dl.gridpin.dev/v0.13.0/world_places.bin) | **Towns of every country.** Optional add-on to any country sheet: 2.88M towns and cities of every country by name, asked with `--also-after` when a row lies abroad. Not needed to geocode addresses. In the signed release set since 0.11.0. Source: Overture Maps divisions, from OpenStreetMap. | ODbL-1.0 | 390&nbsp;MB |
+| [`australia.bin`](https://dl.gridpin.dev/v0.14.0/australia.bin) | **Australia.** 11.92M addresses in all states and territories, including the external territories. Source: Overture / G-NAF (Geoscape Australia). | Open G-NAF EULA | 130&nbsp;MB |
+| [`austria.bin`](https://dl.gridpin.dev/v0.14.0/austria.bin) | **Austria.** 2.51M addresses: every address with a house number in the edition of 2026-10-01. Source: Austrian address register (BEV). | CC BY 4.0 | 35&nbsp;MB |
+| [`belgium.bin`](https://dl.gridpin.dev/v0.14.0/belgium.bin) | **Belgium.** 4.50M addresses in Flanders, Wallonia and Brussels; street names in Dutch, French and German. Source: Overture / BeST Address (FPS BOSA). | Modellicentie v1.0 · CC BY 4.0 · CC0 1.0 (per region) | 62&nbsp;MB |
+| [`brazil.bin`](https://dl.gridpin.dev/v0.14.0/brazil.bin) | **Brazil.** 67.19M addresses in 26 states and the Federal District. Source: Overture / IBGE CNEFE 2022. | CC0 1.0 (IBGE public data) | 677&nbsp;MB |
+| [`canada.bin`](https://dl.gridpin.dev/v0.14.0/canada.bin) | **Canada.** 16.94M addresses in all provinces and territories. Source: Overture / Statistics Canada NAR, Adresses Québec, Yukon. | open data (per source) | 183&nbsp;MB |
+| [`czechia.bin`](https://dl.gridpin.dev/v0.14.0/czechia.bin) | **Czechia.** 3.02M addresses in all 14 regions; every house with both of its numbers (descriptive and orientation). Source: Overture / RÚIAN (ČÚZK). | CC BY 4.0 (ČÚZK conditions) | 52&nbsp;MB |
+| [`denmark.bin`](https://dl.gridpin.dev/v0.14.0/denmark.bin) | **Denmark.** 2.62M addresses: every entrance in force on 2026-12-11. Source: Danish address register (DAR). | CC BY 4.0; sources named | 46&nbsp;MB |
+| [`finland.bin`](https://dl.gridpin.dev/v0.14.0/finland.bin) | **Finland.** 1.89M addresses of completed buildings, in Finnish and Swedish, Åland included. Source: Finnish register of buildings (Syke Ryhti). | CC BY 4.0; sources named | 50&nbsp;MB |
+| [`france.bin`](https://dl.gridpin.dev/v0.14.0/france.bin) | **France.** 26.1M addresses. Source: BAN, the national registry. | Licence Ouverte | 365&nbsp;MB |
+| [`germany.bin`](https://dl.gridpin.dev/v0.14.0/germany.bin) | **Germany.** 22.84M addresses in 16 of 16 Länder; Bavaria without postcodes. Source: Overture / OpenAddresses, 15 Länder; Bavaria: LoD2 building models (LDBV); BNetzA postcode witness. | dl-de/by-2-0 · dl-de/zero-2-0 · CC BY 4.0 (per source) | 256&nbsp;MB |
+| [`italy.bin`](https://dl.gridpin.dev/v0.14.0/italy.bin) | **Italy.** 25.9M addresses. Source: Overture / ANNCSU. | CC BY 4.0 | 247&nbsp;MB |
+| [`mexico.bin`](https://dl.gridpin.dev/v0.14.0/mexico.bin) | **Mexico.** 14.14M addresses in all 32 states, from an address layer surveyed in 2009–2010. Source: Overture / INEGI address layer, Correos de México postal codes. | open data (per source) | 156&nbsp;MB |
+| [`netherlands.bin`](https://dl.gridpin.dev/v0.14.0/netherlands.bin) | **Netherlands.** 9.9M addresses. Source: Overture / NGR (BAG). | Public Domain Mark 1.0 | 103&nbsp;MB |
+| [`new-zealand.bin`](https://dl.gridpin.dev/v0.14.0/new-zealand.bin) | **New Zealand.** 2.43M addresses in all 16 regions and the Chatham Islands. Source: Overture / LINZ NZ Addresses. | CC BY 4.0 | 29&nbsp;MB |
+| [`norway.bin`](https://dl.gridpin.dev/v0.14.0/norway.bin) | **Norway.** 2.61M addresses: the whole address register of 2026-12-19. Source: Norwegian cadastre address register (Kartverket). | CC BY 4.0 | 35&nbsp;MB |
+| [`poland.bin`](https://dl.gridpin.dev/v0.14.0/poland.bin) | **Poland.** 8.63M addresses in all 16 voivodeships. Source: Overture / PRG address points (GUGiK). | no licence issued, free use; source named | 106&nbsp;MB |
+| [`portugal.bin`](https://dl.gridpin.dev/v0.14.0/portugal.bin) | **Portugal.** 3.19M residential addresses, as of 2017; the seven-digit postcode answers its streets. Source: Overture / INE. | CC BY 4.0; sources named | 70&nbsp;MB |
+| [`serbia.bin`](https://dl.gridpin.dev/v0.14.0/serbia.bin) | **Serbia.** 2.6M addresses. Source: Overture / RGZ. | data.gov.rs Terms | 32&nbsp;MB |
+| [`spain.bin`](https://dl.gridpin.dev/v0.14.0/spain.bin) | **Spain.** 15.27M addresses in all 52 postal provinces, including Ceuta and Melilla. Source: Overture / CartoCiudad (IGN/CNIG). | CC BY 4.0 | 185&nbsp;MB |
+| [`switzerland.bin`](https://dl.gridpin.dev/v0.14.0/switzerland.bin) | **Switzerland.** 2.47M addresses: every existing numbered building entrance on 2026-12-22, in all four languages. Source: Swiss register of building addresses (swisstopo). | swisstopo OGD terms; source named | 44&nbsp;MB |
+| [`usa.bin`](https://dl.gridpin.dev/v0.14.0/usa.bin) | **United States.** 95.33M point addresses plus 34.52M points from address ranges, in 50 states and the District of Columbia. 7 states have address ranges only. Source: Overture / NAD + Census TIGER/Line. | open data (per source) | 1.45&nbsp;GB |
+| [`au_poi.bin`](https://dl.gridpin.dev/v0.14.0/au_poi.bin) | **Australia, place names.** Optional add-on to `australia.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 149&nbsp;MB |
+| [`at_poi.bin`](https://dl.gridpin.dev/v0.14.0/at_poi.bin) | **Austria, place names.** Optional add-on to `austria.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 69&nbsp;MB |
+| [`be_poi.bin`](https://dl.gridpin.dev/v0.14.0/be_poi.bin) | **Belgium, place names.** Optional add-on to `belgium.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 81&nbsp;MB |
+| [`br_poi.bin`](https://dl.gridpin.dev/v0.14.0/br_poi.bin) | **Brazil, place names.** Optional add-on to `brazil.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 543&nbsp;MB |
+| [`ca_poi.bin`](https://dl.gridpin.dev/v0.14.0/ca_poi.bin) | **Canada, place names.** Optional add-on to `canada.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 182&nbsp;MB |
+| [`cz_poi.bin`](https://dl.gridpin.dev/v0.14.0/cz_poi.bin) | **Czechia, place names.** Optional add-on to `czechia.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 43&nbsp;MB |
+| [`dk_poi.bin`](https://dl.gridpin.dev/v0.14.0/dk_poi.bin) | **Denmark, place names.** Optional add-on to `denmark.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 48&nbsp;MB |
+| [`fi_poi.bin`](https://dl.gridpin.dev/v0.14.0/fi_poi.bin) | **Finland, place names.** Optional add-on to `finland.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 40&nbsp;MB |
+| [`fr_poi.bin`](https://dl.gridpin.dev/v0.14.0/fr_poi.bin) | **France, place names.** Optional add-on to `france.bin`: places by name, such as "Musée du Louvre, Paris". Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 438&nbsp;MB |
+| [`de_poi.bin`](https://dl.gridpin.dev/v0.14.0/de_poi.bin) | **Germany, place names.** Optional add-on to `germany.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 644&nbsp;MB |
+| [`it_poi.bin`](https://dl.gridpin.dev/v0.14.0/it_poi.bin) | **Italy, place names.** Optional add-on to `italy.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 407&nbsp;MB |
+| [`mx_poi.bin`](https://dl.gridpin.dev/v0.14.0/mx_poi.bin) | **Mexico, place names.** Optional add-on to `mexico.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 274&nbsp;MB |
+| [`nl_poi.bin`](https://dl.gridpin.dev/v0.14.0/nl_poi.bin) | **Netherlands, place names.** Optional add-on to `netherlands.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 138&nbsp;MB |
+| [`nz_poi.bin`](https://dl.gridpin.dev/v0.14.0/nz_poi.bin) | **New Zealand, place names.** Optional add-on to `new-zealand.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 26&nbsp;MB |
+| [`no_poi.bin`](https://dl.gridpin.dev/v0.14.0/no_poi.bin) | **Norway, place names.** Optional add-on to `norway.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 43&nbsp;MB |
+| [`pl_poi.bin`](https://dl.gridpin.dev/v0.14.0/pl_poi.bin) | **Poland, place names.** Optional add-on to `poland.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 116&nbsp;MB |
+| [`pt_poi.bin`](https://dl.gridpin.dev/v0.14.0/pt_poi.bin) | **Portugal, place names.** Optional add-on to `portugal.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 46&nbsp;MB |
+| [`rs_poi.bin`](https://dl.gridpin.dev/v0.14.0/rs_poi.bin) | **Serbia, place names.** Optional add-on to `serbia.bin`: places by name. Serbia has fewer places than other countries, as in Overture. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 16&nbsp;MB |
+| [`es_poi.bin`](https://dl.gridpin.dev/v0.14.0/es_poi.bin) | **Spain, place names.** Optional add-on to `spain.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 268&nbsp;MB |
+| [`ch_poi.bin`](https://dl.gridpin.dev/v0.14.0/ch_poi.bin) | **Switzerland, place names.** Optional add-on to `switzerland.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 80&nbsp;MB |
+| [`us_poi.bin`](https://dl.gridpin.dev/v0.14.0/us_poi.bin) | **United States, place names.** Optional add-on to `usa.bin`: places by name. Not needed to geocode addresses. Source: Overture Maps places. | CDLA-Permissive-2.0 · Apache-2.0 · CC0-1.0 (per source) | 1.9&nbsp;GB |
+| [`world_places.bin`](https://dl.gridpin.dev/v0.14.0/world_places.bin) | **Towns of every country.** Optional add-on to any country sheet: 2.88M towns and cities of every country by name, asked with `--also-after` when a row lies abroad. Not needed to geocode addresses. In the signed release set since 0.11.0. Source: Overture Maps divisions, from OpenStreetMap. | ODbL-1.0 | 390&nbsp;MB |
 
 **Bavaria comes from building models and has no postcodes.** Its addresses are read from the 3D building
 models (LoD2) of the Bavarian surveying office, which carry no postcode, so Bavarian answers have an empty
@@ -286,7 +296,7 @@ canonical order. They can differ only when the fields you supply reorder the wor
 order-sensitive POI *name* (splitting "54 Studio" into `street:"studio", number:"54"` re-forms it as
 "Studio 54"); pass such a query as free-form to keep the original word order.
 
-Sizes are for v7 builds (August 2026; Germany repacked 2026-09-10; Spain added 2026-09-28; Brazil added 2026-10-11; the United States added 2026-10-24; Canada added 2026-10-31; Mexico added 2026-11-02; Australia added 2026-11-06; Poland, New Zealand and Bavaria added 2026-11-22; Belgium added 2026-11-29; Czechia added 2026-12-05; Portugal added 2026-12-15); the exact byte sizes are checked against a pinned source of truth in CI. A sheet is smaller than its own raw source: France's registry download is an 885 MB gzip that unpacks to 4.9 GB of CSV, while the finished sheet — the same 26.1M addresses plus every index (typo automata, spatial cells, ranking) — is 365 MB, ready to query.
+Sizes are for v7 builds (August 2026; Germany repacked 2026-09-10; Spain added 2026-09-28; Brazil added 2026-10-11; the United States added 2026-10-24; Canada added 2026-10-31; Mexico added 2026-11-02; Australia added 2026-11-06; Poland, New Zealand and Bavaria added 2026-11-22; Belgium added 2026-11-29; Czechia added 2026-12-05; Portugal added 2026-12-15; Austria, Denmark, Finland, Norway and Switzerland added 2026-12-27); the exact byte sizes are checked against a pinned source of truth in CI. A sheet is smaller than its own raw source: France's registry download is an 885 MB gzip that unpacks to 4.9 GB of CSV, while the finished sheet — the same 26.1M addresses plus every index (typo automata, spatial cells, ranking) — is 365 MB, ready to query.
 
 The matching `SHA256SUMS` manifest (covering the
 engine binary and every sheet) is on the [GitHub release](https://github.com/gridpin/gridpin/releases).
@@ -391,22 +401,24 @@ untrusted download. Steps 3–5 below use only `ssh-keygen` and `shasum`, which 
 and only step 6 runs our code.
 
 ```bash
-mkdir gridpin-v0.13.0 && cd gridpin-v0.13.0
+mkdir gridpin-v0.14.0 && cd gridpin-v0.14.0
 mkdir trust data          # two directories on purpose: the checker never sits in what it checks
-gh_base=https://github.com/gridpin/gridpin/releases/download/v0.13.0
+gh_base=https://github.com/gridpin/gridpin/releases/download/v0.14.0
 
 # 1. TRUST ROOT — from GitHub, never from the download host
 curl -fsSL -o trust/gridpin-release-signers "$gh_base/gridpin-release-signers"
 curl -fsSL -o trust/verify_release.py       "$gh_base/verify_release.py"
 
 # 2. Data and proofs — from the download host
-for f in france.bin italy.bin netherlands.bin serbia.bin germany.bin fr_poi.bin spain.bin brazil.bin \
-         usa.bin canada.bin mexico.bin australia.bin poland.bin new-zealand.bin au_poi.bin br_poi.bin \
-         ca_poi.bin de_poi.bin es_poi.bin it_poi.bin mx_poi.bin nl_poi.bin nz_poi.bin pl_poi.bin \
-         rs_poi.bin us_poi.bin belgium.bin be_poi.bin world_places.bin czechia.bin cz_poi.bin portugal.bin \
-         pt_poi.bin \
+for f in france.bin italy.bin netherlands.bin serbia.bin germany.bin fr_poi.bin spain.bin \
+         brazil.bin usa.bin canada.bin mexico.bin australia.bin poland.bin new-zealand.bin \
+         au_poi.bin br_poi.bin ca_poi.bin de_poi.bin es_poi.bin it_poi.bin mx_poi.bin \
+         nl_poi.bin nz_poi.bin pl_poi.bin rs_poi.bin us_poi.bin belgium.bin be_poi.bin \
+         world_places.bin czechia.bin cz_poi.bin portugal.bin pt_poi.bin denmark.bin switzerland.bin \
+         norway.bin finland.bin austria.bin dk_poi.bin ch_poi.bin no_poi.bin fi_poi.bin \
+         at_poi.bin \
          SHA256SUMS attestation.json attestation.json.sig; do
-  curl -fsSL -o "data/$f" "https://dl.gridpin.dev/v0.13.0/$f"
+  curl -fsSL -o "data/$f" "https://dl.gridpin.dev/v0.14.0/$f"
 done
 
 # 3. The key is the one published below — compare by eye, before anything else
@@ -618,7 +630,7 @@ This also matters for GDPR: the addresses you geocode are often customer data, a
 
 **v0.4.0: Brazil added. Client update required.** Brazil is one nationwide sheet covering 26 states and the Federal District; the source counts describe source presence, not address completeness. Spain covers all 52 postal provinces (incl. Ceuta and Melilla). Germany covers 15 of 16 Länder; Bavaria is not covered. Use the 0.4.0 client with this release: older engines do not contain the Brazilian rules. All seven country sheets and the France place names use the new immutable `v0.4.0/` path and a new attestation; `v0.1.0/`, `v0.2.0/` and `v0.3.0/` are unchanged.
 
-For an existing Python installation, use `pip install --upgrade gridpin==0.13.0`, not a plain install that may keep an older version.
+For an existing Python installation, use `pip install --upgrade gridpin==0.14.0`, not a plain install that may keep an older version.
 
 Interfaces and file formats may still change before v1.0. Sheets are tied to the engine's format major version — keep the engine build that shipped alongside your sheets; before v1.0 a newer engine may require newer sheets.
 
